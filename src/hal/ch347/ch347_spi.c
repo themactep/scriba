@@ -106,6 +106,12 @@ static unsigned int ch347_pend_len = 0;
 static bool ch347_csflags = false;
 static bool ch347_cs_start = false;
 
+/* Set while the caller drives CS itself through cs_select()/cs_deselect(),
+ * as the NAND and SPI EEPROM layers do. The NOR layer never touches CS: it
+ * issues one flash command per ch347_spi_send_command() and expects the
+ * programmer to frame it, as the CH341A does. Those calls get their own CS. */
+static bool ch347_cs_explicit = false;
+
 /* Reply stream: bytes received but not yet consumed */
 static uint8_t ch347_ib[CH347_IN_MAX];
 static unsigned int ch347_ib_pos = 0;
@@ -480,6 +486,12 @@ int ch347_spi_send_command(unsigned int writecnt, unsigned int readcnt,
   if (!hal || ch347_failed)
     return -1;
 
+  /* A command sent outside an explicit selection is one whole flash
+   * command: assert CS for it and release it afterwards. */
+  bool own_cs = !ch347_cs_explicit;
+  if (own_cs && ch347_cs_select() < 0)
+    goto fail;
+
   trace_dump("SPI WRITE", writearr, writecnt);
   if (writecnt && ch347_queue(writecnt, writearr) < 0)
     goto fail;
@@ -496,6 +508,8 @@ int ch347_spi_send_command(unsigned int writecnt, unsigned int readcnt,
       goto fail;
     trace_dump("SPI READ", readarr, readcnt);
   }
+  if (own_cs && ch347_cs_deselect() < 0)
+    goto fail;
   return 0;
 
 fail:
@@ -506,6 +520,7 @@ fail:
 int ch347_cs_select(void) {
   if (!hal || ch347_failed)
     return -1;
+  ch347_cs_explicit = true;
   if (ch347_flush(false) < 0)
     goto fail;
   if (ch347_csflags) {
@@ -524,6 +539,7 @@ fail:
 int ch347_cs_deselect(void) {
   if (!hal || ch347_failed)
     return -1;
+  ch347_cs_explicit = false;
 
   int ret = 0;
   if (ch347_csflags && ch347_pend_len) {
@@ -568,6 +584,7 @@ static int ch347_setup(void) {
   ch347_pend_len = 0;
   ch347_csflags = false;
   ch347_cs_start = false;
+  ch347_cs_explicit = false;
   ch347_failed = false;
   ch347_in_reset();
 

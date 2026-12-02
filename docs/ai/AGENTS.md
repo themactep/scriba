@@ -2,8 +2,14 @@
 
 ## Project
 Thingino **scriba** — a SPI flash programmer tool for CH341A, CH347 (CH347T in
-mode 1, or CH347F), EZP2019/EZP2019+ and EZP2023 programmers. It runs as a
-native CLI and as a WebUSB/WASM page.
+mode 1, or CH347F), EZP2019/EZP2019+ and EZP2023 programmers, plus serprog
+programmers on the network (a thingino backpack). It runs as a native CLI and
+as a WebUSB/WASM page; the network programmer is native-only.
+
+## Repository history
+The pre-HAL `master` (the old flat `src/` layout) is preserved as the annotated
+tag `legacy-master` and the branch `master-archive`. `master` is the HAL
+rewrite; `feature/hal` points at the same history.
 
 ## Layout
 - `src/core/` — shared library: lifecycle (`scriba.c`), flash dispatch
@@ -11,7 +17,7 @@ native CLI and as a WebUSB/WASM page.
   the partitions of an image (mtdparts + header scan) for the CLI and web.
 - `src/hal/` — hardware abstraction: `spi_controller.c` backend dispatch,
   `usb/` transport HAL (libusb / WebUSB), and one directory per programmer
-  (`ch341a/`, `ch347/`, `ezp2019/`).
+  (`ch341a/`, `ch347/`, `ezp2019/`, `serprog/`).
 - `src/protocol/` — `nor/`, `nand/`, `eeprom/` flash protocols.
 - `src/ui/cli/` — CLI frontend; `web/` — Vite/WebUSB frontend.
 - `res/` — udev rules.
@@ -30,6 +36,18 @@ native CLI and as a WebUSB/WASM page.
   explicitly. The CH347 does both: a command sent outside an explicit
   selection gets its own CS (`ch347_cs_explicit`), an explicit selection is
   honoured as before.
+- serprog has no CS command: `O_SPIOP` is a whole transaction. The
+  `serprog/` driver holds writes made after `cs_select` and sends them with
+  the next read, or alone at `cs_deselect`, as one `O_SPIOP`. It refuses a
+  second read in one select, so NOR reads chunk and NAND's multi-read ID
+  probe is why detection stays NOR-only over serprog. `S_PIN_STATE` on at
+  init is where a backpack powers the chip or parks the camera; off at
+  shutdown gives it back. A backpack's `O_PROGRAM` (0x30) is offered through
+  `SPI_CONTROLLER_Can_Program()` / `SPI_CONTROLLER_Program()`, and
+  `snor_write()` hands it runs of non-blank pages up to 64 KB.
+- The network programmer is native-only: `src/hal/serprog/` is in the
+  native `SRCS`, not `WEB_SRCS`, and its references are `#ifndef
+  __EMSCRIPTEN__` guarded. `--host` selects it; AUTO never probes the network.
 - Detection probes SPI NOR, then SPI NAND (`flash_cmd_init()` in
   `src/core/flashcmd_api.c`). `FLASH_PROTO_NOR`/`FLASH_PROTO_NAND` via
   `scriba_set_flash_proto()` pin one protocol; the CLI maps that to `--nor`
@@ -80,6 +98,8 @@ SCRIBA_HW=1 SCRIBA_HW_PROG=ch341a ./test.sh   # + identify and a 4 KB read
 scriba -i                                   # identify
 scriba -i --nor                             # identify, SPI NOR only
 scriba -i --nand                            # identify, SPI NAND only
+scriba --host 192.0.2.10 -i                 # identify through a backpack
+scriba --host thingino-backpack.local -R /tmp/read.bin  # network backup
 scriba -R /tmp/read.bin                     # read twice, save if identical
 scriba -r /tmp/sector.bin -a 0 -l 65536     # read 64 KB
 scriba -a 0 -l 65536 -w /tmp/pattern.bin -v # write and verify

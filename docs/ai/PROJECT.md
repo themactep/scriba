@@ -22,7 +22,9 @@ Scriba - a universal programming firmware for NOR and NAND flash chips.
   Common operations: initialize, reset, erase, read, write.
 - Keep programmer specific code in separate files per programmer vendor/model:
     src/hal/ch341a/
-    src/hal/ezp/2019/
+    src/hal/ch347/
+    src/hal/ezp2019/
+    src/hal/serprog/
     src/hal/ezp/2023/
     src/hal/xgecu/t48/
     src/hal/xgecu/t76/

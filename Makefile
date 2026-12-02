@@ -25,6 +25,7 @@ BINDIR    ?= $(PREFIX)/bin
 CFLAGS     = -std=gnu99 -Wall -O2 -D_FILE_OFFSET_BITS=64 -DGIT_COMMIT_DATE=\"$(GIT_COMMIT_DATE)\" -DGIT_COMMIT_HASH=\"$(GIT_COMMIT_HASH)\"
 CFLAGS    += -I$(SRC_DIR) -I$(SRC_DIR)/core -I$(SRC_DIR)/hal -I$(SRC_DIR)/hal/ch341a
 CFLAGS    += -I$(SRC_DIR)/hal/ch347 -I$(SRC_DIR)/hal/ezp2019 -I$(SRC_DIR)/hal/usb
+CFLAGS    += -I$(SRC_DIR)/hal/serprog
 CFLAGS    += -I$(SRC_DIR)/protocol/nor -I$(SRC_DIR)/protocol/nand -I$(SRC_DIR)/protocol/eeprom
 CFLAGS    += -I$(SRC_DIR)/ui/cli
 LDFLAGS   ?= -pthread
@@ -45,6 +46,7 @@ SRCS  = src/core/flash_layout.c \
 	src/hal/ch341a/ch341a_spi.c \
 	src/hal/ch347/ch347_spi.c \
 	src/hal/ezp2019/ezp2019_spi.c \
+	src/hal/serprog/serprog_spi.c \
 	src/hal/usb/libusb.c \
 	src/core/scriba.c \
 	src/timer.c \

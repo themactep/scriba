@@ -22,6 +22,9 @@
 #include "ch341a_spi.h"
 #include "ch347_spi.h"
 #include "ezp2019_spi.h"
+#ifndef __EMSCRIPTEN__
+#include "serprog_spi.h"
+#endif
 
 PROGRAMMER_TYPE_T programmer_type = PROGRAMMER_AUTO;
 
@@ -38,6 +41,9 @@ struct spi_backend {
   SPI_CONTROLLER_RTN_T (*chip_select_high)(void);
   void (*set_flash_params)(uint32_t size, uint16_t pagesize, uint16_t protocol);
   int (*reinit)(void);
+  int (*can_program)(void);
+  int (*program)(const u8 *buf, unsigned long addr, unsigned long len,
+                 int addr_bytes, unsigned int page);
 };
 
 static SPI_CONTROLLER_RTN_T ch_write_one_byte(u8 data) {
@@ -158,6 +164,50 @@ static const struct spi_backend ch347_backend = {
     .reinit = ch347_spi_reinit,
 };
 
+#ifndef __EMSCRIPTEN__
+static SPI_CONTROLLER_RTN_T serprog_write_one_byte(u8 data) {
+  return (SPI_CONTROLLER_RTN_T)serprog_spi_send_command(1, 0, &data, NULL);
+}
+static SPI_CONTROLLER_RTN_T serprog_write_nbyte(u8 *ptr_data, u32 len) {
+  return (SPI_CONTROLLER_RTN_T)serprog_spi_send_command(len, 0, ptr_data, NULL);
+}
+static SPI_CONTROLLER_RTN_T serprog_read_nbyte(u8 *ptr_rtn_data, u32 len) {
+  return (SPI_CONTROLLER_RTN_T)serprog_spi_send_command(0, len, NULL,
+                                                        ptr_rtn_data);
+}
+static SPI_CONTROLLER_RTN_T serprog_write_read_nbyte(u8 *ptr_data, u32 writelen,
+                                                     u8 *ptr_rtn_data,
+                                                     u32 readlen) {
+  return (SPI_CONTROLLER_RTN_T)serprog_spi_send_command(writelen, readlen,
+                                                        ptr_data, ptr_rtn_data);
+}
+static SPI_CONTROLLER_RTN_T serprog_chip_select_low(void) {
+  return (SPI_CONTROLLER_RTN_T)serprog_cs_select();
+}
+static SPI_CONTROLLER_RTN_T serprog_chip_select_high(void) {
+  return (SPI_CONTROLLER_RTN_T)serprog_cs_deselect();
+}
+static void serprog_set_flash_params(uint32_t size, uint16_t pagesize,
+                                     uint16_t protocol) {
+  (void)size;
+  (void)pagesize;
+  (void)protocol;
+}
+
+static const struct spi_backend serprog_backend = {
+    .write_one_byte = serprog_write_one_byte,
+    .write_nbyte = serprog_write_nbyte,
+    .read_nbyte = serprog_read_nbyte,
+    .write_read_nbyte = serprog_write_read_nbyte,
+    .chip_select_low = serprog_chip_select_low,
+    .chip_select_high = serprog_chip_select_high,
+    .set_flash_params = serprog_set_flash_params,
+    .reinit = serprog_spi_reinit,
+    .can_program = serprog_can_program,
+    .program = serprog_program,
+};
+#endif
+
 static const struct spi_backend *active_backend = &ch341a_backend;
 
 void SPI_CONTROLLER_Init(PROGRAMMER_TYPE_T type) {
@@ -166,6 +216,10 @@ void SPI_CONTROLLER_Init(PROGRAMMER_TYPE_T type) {
     active_backend = &ezp2019_backend;
   else if (type == PROGRAMMER_CH347)
     active_backend = &ch347_backend;
+#ifndef __EMSCRIPTEN__
+  else if (type == PROGRAMMER_SERPROG)
+    active_backend = &serprog_backend;
+#endif
   else
     active_backend = &ch341a_backend;
 }
@@ -264,4 +318,28 @@ void SPI_CONTROLLER_Set_Flash_Params(uint32_t size, uint16_t pagesize,
                                      uint16_t protocol) {
   if (active_backend->set_flash_params)
     active_backend->set_flash_params(size, pagesize, protocol);
+}
+
+/**
+ * Whether the active programmer can program pages itself.
+ * @return 1 when it can, 0 otherwise
+ */
+int SPI_CONTROLLER_Can_Program(void) {
+  return active_backend->can_program && active_backend->can_program();
+}
+
+/**
+ * Hand a run of pages to the active programmer.
+ * @param buf Data to program
+ * @param addr Start address
+ * @param len Number of bytes
+ * @param addr_bytes 3 or 4 byte addresses
+ * @param page Page size
+ * @return 0 on success, -2 when the programmer cannot do it
+ */
+int SPI_CONTROLLER_Program(const u8 *buf, unsigned long addr, unsigned long len,
+                           int addr_bytes, unsigned int page) {
+  if (!SPI_CONTROLLER_Can_Program())
+    return -2;
+  return active_backend->program(buf, addr, len, addr_bytes, page);
 }

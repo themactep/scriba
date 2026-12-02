@@ -31,6 +31,7 @@ Scriba auto-detects the connected programmer — no configuration needed.
 | **EZP2019** / **EZP2019+** | `1fc8:310b` / `310c` | Works out of the box |
 | **EZP2023** | `1fc8:310d` | |
 | **CH347T** / **CH347F** | `1a86:55db` / `55de` | Put a CH347T board in mode 1 (UART + SPI + I2C). SPI flash and SPI EEPROM only, no I2C or Microwire EEPROM yet. Hardware SPI clock, 15 MHz by default |
+| **serprog over TCP** | network | A [thingino backpack](https://github.com/thingino/thingino-backpack), or any serprog programmer reachable over TCP: `--host`. SPI NOR flash and SPI EEPROM |
 
 Force a specific programmer with `-P`:
 
@@ -38,6 +39,7 @@ Force a specific programmer with `-P`:
 scriba -P ch341a -i
 scriba -P ch347 -i
 scriba -P ezp2019 -i
+scriba -P serprog --host 192.0.2.10 -i
 ```
 
 With more than one supported programmer connected, auto-detect lists them and
@@ -62,6 +64,30 @@ inside the SPI data frames, as WCH's own Linux driver does, which saves USB
 round trips on every flash command. `--no-cs-flags` uses separate chip-select
 commands instead. In the web version, the clock selector and **Fast CS**
 appear once a CH347 is connected.
+
+### Over the network: serprog
+
+`--host` reaches a programmer that speaks flashrom's serprog protocol over TCP,
+such as a [thingino backpack](https://github.com/thingino/thingino-backpack)
+with a clip on the camera's flash. The port defaults to 8888; host names,
+`.local` names and IPv6 addresses work:
+
+```bash
+scriba --host thingino-backpack-xxxx.local -i
+scriba --host 192.0.2.10:8888 -R backup.bin
+scriba --host '[2001:db8::10]' --spi-speed 8000 -W firmware.bin
+```
+
+The programmer takes the chip when scriba connects and lets go of it when
+scriba exits: a backpack powers the chip, or parks the camera in its bootrom,
+as its status page is set. If it cannot, scriba says so and stops.
+
+Every SPI transaction is a network round trip. A thingino backpack programs
+runs of pages itself, with its own command for it, so a whole 16 MB chip
+erases, writes and verifies in under three minutes over Wi-Fi. Other serprog
+programmers get the plain path, about 7 KB/s over Wi-Fi; blank pages are
+skipped either way. SPI NAND is not supported over serprog yet; use `--nor`
+or a USB programmer.
 
 ## Build & Install
 
@@ -155,8 +181,9 @@ EEPROM:
   -s <bytes>   Page size (SPI EEPROM)
 
 General:
-  -P <prog>    Programmer: ch341a, ch347, ezp2019, auto (default)
-  --spi-speed <kHz>  SPI clock limit (CH347 only)
+  -P <prog>    Programmer: ch341a, ch347, ezp2019, serprog, auto (default)
+  --host <host[:port]>  serprog over TCP, e.g. a thingino backpack (port 8888)
+  --spi-speed <kHz>  SPI clock limit (CH347 and serprog; CH347 default 15000)
   --no-cs-flags      CH347: separate chip-select commands
   --nor        Probe SPI NOR only (default: NOR, then NAND)
   --nand       Probe SPI NAND only

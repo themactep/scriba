@@ -34,6 +34,7 @@
 #include "flashcmd_api.h"
 #include "operations.h"
 #include "scriba.h"
+#include "serprog_spi.h"
 #include "spi_controller.h"
 #include "spi_nand_flash.h"
 #include "spi_nor_flash.h"
@@ -127,9 +128,12 @@ static void usage(const char *program_name) {
       "General:\n"
       "  -h           Display help\n"
       "  -L           List supported chips\n"
-      "  -P <prog>    Programmer type: ch341a, ch347, ezp2019, auto "
+      "  -P <prog>    Programmer type: ch341a, ch347, ezp2019, serprog, auto "
       "(default: auto)\n"
-      "  --spi-speed <kHz>  SPI clock limit (CH347 only; default 15000)\n"
+      "  --host <host[:port]>  serprog over TCP, e.g. a thingino backpack "
+      "(port 8888)\n"
+      "  --spi-speed <kHz>  SPI clock limit (CH347 and serprog; CH347 default "
+      "15000)\n"
       "  --no-cs-flags  CH347: separate chip-select commands even on firmware "
       "0341+\n"
       "  --nor        Probe SPI NOR only (default: NOR, then NAND)\n"
@@ -232,6 +236,7 @@ int main(int argc, char *argv[]) {
       {"no-cs-flags", no_argument, NULL, 0},
       {"nor", no_argument, NULL, 0},
       {"nand", no_argument, NULL, 0},
+      {"host", required_argument, NULL, 0},
       {"layout", required_argument, NULL, 0},
       {"version", no_argument, NULL, 0},
       {0, 0, 0, 0}};
@@ -277,6 +282,16 @@ int main(int argc, char *argv[]) {
       if (strcmp(lname, "nand") == 0) {
         proto_conflict |= (proto == FLASH_PROTO_NOR);
         proto = FLASH_PROTO_NAND;
+        continue;
+      }
+      if (strcmp(lname, "host") == 0) {
+        if (serprog_set_host(optarg)) {
+          fprintf(stderr,
+                  "Invalid --host value: %s (host, host:port or "
+                  "[IPv6]:port)\n",
+                  optarg);
+          exit(1);
+        }
         continue;
       }
       if (strcmp(lname, "layout") == 0)
@@ -388,12 +403,15 @@ int main(int argc, char *argv[]) {
         programmer_type = PROGRAMMER_CH341A;
       else if (strcmp(optarg, "ch347") == 0)
         programmer_type = PROGRAMMER_CH347;
+      else if (strcmp(optarg, "serprog") == 0 ||
+               strcmp(optarg, "backpack") == 0)
+        programmer_type = PROGRAMMER_SERPROG;
       else if (strcmp(optarg, "auto") == 0)
         programmer_type = PROGRAMMER_AUTO;
       else {
         fprintf(stderr,
-                "Unknown programmer type: %s (use ch341a, ch347, ezp2019, or "
-                "auto)\n",
+                "Unknown programmer type: %s (use ch341a, ch347, ezp2019, "
+                "serprog, or auto)\n",
                 optarg);
         exit(1);
       }
@@ -425,6 +443,19 @@ int main(int argc, char *argv[]) {
     return 1;
   }
   scriba_set_flash_proto(proto);
+
+  /* A host names the programmer; serprog needs one. */
+  if (serprog_has_host() && programmer_type == PROGRAMMER_AUTO)
+    programmer_type = PROGRAMMER_SERPROG;
+  if (programmer_type == PROGRAMMER_SERPROG && !serprog_has_host()) {
+    fprintf(stderr, "serprog needs --host <host[:port]>\n\n");
+    return 1;
+  }
+  if (programmer_type == PROGRAMMER_SERPROG && proto == FLASH_PROTO_NAND) {
+    fprintf(stderr, "SPI NAND is not supported over serprog yet; use --nor "
+                    "or a USB programmer.\n\n");
+    return 1;
+  }
 
   title();
 
@@ -465,6 +496,8 @@ int main(int argc, char *argv[]) {
     if (programmer_type == PROGRAMMER_CH347)
       fprintf(stderr, "CH347 programmer device not found (CH347T must be in "
                       "mode 1)!\n\n");
+    else if (programmer_type == PROGRAMMER_SERPROG)
+      fprintf(stderr, "serprog programmer not ready!\n\n");
     else
       fprintf(stderr, "No supported programmer device found!\n\n");
     return 1;
@@ -473,9 +506,12 @@ int main(int argc, char *argv[]) {
   /* I2C and Microwire EEPROMs are driven through CH341A-specific code that
    * uses the CH341A's USB handle directly. */
   if ((eepromsize > 0 || mw_eepromsize > 0) &&
-      programmer_type == PROGRAMMER_CH347) {
-    fprintf(stderr, "I2C and Microwire EEPROMs are not supported on the CH347 "
-                    "yet; use a CH341A.\n\n");
+      (programmer_type == PROGRAMMER_CH347 ||
+       programmer_type == PROGRAMMER_SERPROG)) {
+    fprintf(stderr,
+            "I2C and Microwire EEPROMs are not supported on %s yet; use a "
+            "CH341A.\n\n",
+            programmer_type == PROGRAMMER_CH347 ? "the CH347" : "serprog");
     goto shutdown;
   }
 

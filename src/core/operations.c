@@ -210,8 +210,6 @@ int op_write_macro(const char *filepath, unsigned long addr,
     free(buf);
     return -1;
   }
-  if (len == (unsigned long)flash_size)
-    len = wlen;
   if (len > (unsigned long)flash_size) {
     fprintf(stderr, "File size %lu exceeds chip capacity %ld.\n", len,
             flash_size);
@@ -233,6 +231,10 @@ int op_write_macro(const char *filepath, unsigned long addr,
     return -1;
   }
   printf("Erase Status: OK\n");
+
+  /* Erase the whole requested range, then write only what the file holds. */
+  if (len == (unsigned long)flash_size)
+    len = wlen;
 
   printf("Step 2/3 - WRITE:\n");
   printf("Write addr = 0x%08lX, len = 0x%08lX\n", addr, len);

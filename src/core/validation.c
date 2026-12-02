@@ -12,8 +12,8 @@ int resolve_range(unsigned long addr, unsigned long *len, long flash_size) {
 int validate_block_alignment(unsigned long len, unsigned int bsize) {
   if (bsize > 0 && (len % bsize)) {
     fprintf(stderr,
-            "Please set len = 0x%08lX multiple of the block size 0x%08X\n",
-            len, bsize);
+            "Please set len = 0x%08lX multiple of the block size 0x%08X\n", len,
+            bsize);
     return -1;
   }
   return 0;

@@ -94,42 +94,44 @@ static int print_file_layout(const char *path) {
 
 static void usage(const char *program_name) {
   char use[2048];
-  snprintf(use, sizeof(use),
-           "\nUsage: %s [options]\n"
-           "Automation:\n"
-           "  -R <file>    Read chip (read twice and compare)\n"
-           "  -W <file>    Write chip (erase + write + verify)\n"
-           "\n"
-           "Single operations:\n"
-           "  -i           Read chip ID\n"
-           "  -e           Erase chip\n"
-           "  -r <file>    Read chip to file\n"
-           "  -w <file>    Write file to chip\n"
-           "  -v           Verify after write\n"
-           "\n"
-           "Granularity:\n"
-           "  -a <address> Set address\n"
-           "  -l <bytes>   Set length\n"
-           "\n"
-           "SPI NAND:\n"
-           "  -d           Disable internal ECC\n"
-           "  -o <bytes>   Set OOB size\n"
-           "  -I           Ignore ECC errors\n"
-           "  -k           Skip BAD pages\n"
-           "\n"
-           "EEPROM:\n"
-           "  -E <chip>    Select EEPROM type\n"
-           "  -8           Set 8-bit organization\n"
-           "  -f <bits>    Set address size\n"
-           "  -s <bytes>   Set page size\n"
-           "\n"
-           "General:\n"
-           "  -h           Display help\n"
-           "  -L           List supported chips\n"
-           "  -P <prog>    Programmer type: ch341a, ch347, ezp2019, auto "
-           "(default: auto)\n"
+  snprintf(
+      use, sizeof(use),
+      "\nUsage: %s [options]\n"
+      "Automation:\n"
+      "  -R <file>    Read chip (read twice and compare)\n"
+      "  -W <file>    Write chip (erase + write + verify)\n"
+      "\n"
+      "Single operations:\n"
+      "  -i           Read chip ID\n"
+      "  -e           Erase chip\n"
+      "  -r <file>    Read chip to file\n"
+      "  -w <file>    Write file to chip\n"
+      "  -v           Verify after write\n"
+      "\n"
+      "Granularity:\n"
+      "  -a <address> Set address\n"
+      "  -l <bytes>   Set length\n"
+      "\n"
+      "SPI NAND:\n"
+      "  -d           Disable internal ECC\n"
+      "  -o <bytes>   Set OOB size\n"
+      "  -I           Ignore ECC errors\n"
+      "  -k           Skip BAD pages\n"
+      "\n"
+      "EEPROM:\n"
+      "  -E <chip>    Select EEPROM type\n"
+      "  -8           Set 8-bit organization\n"
+      "  -f <bits>    Set address size\n"
+      "  -s <bytes>   Set page size\n"
+      "\n"
+      "General:\n"
+      "  -h           Display help\n"
+      "  -L           List supported chips\n"
+      "  -P <prog>    Programmer type: ch341a, ch347, ezp2019, auto "
+      "(default: auto)\n"
       "  --spi-speed <kHz>  SPI clock limit (CH347 only; default 15000)\n"
-      "  --no-cs-flags  CH347: separate chip-select commands even on firmware 0341+\n"
+      "  --no-cs-flags  CH347: separate chip-select commands even on firmware "
+      "0341+\n"
       "  --nor        Probe SPI NOR only (default: NOR, then NAND)\n"
       "  --nand       Probe SPI NAND only\n"
       "  --layout <file> Show the partitions of an image file (no programmer)\n"
@@ -137,7 +139,7 @@ static void usage(const char *program_name) {
       "  --trace      Dump SPI commands and data (implies --debug)\n"
       "  -V           Print version and exit\n"
       "  --version    Print version and exit\n",
-           program_name);
+      program_name);
   printf("%s", use);
   exit(0);
 }
@@ -226,13 +228,13 @@ int main(int argc, char *argv[]) {
   static struct option long_options[] = {
       {"debug", no_argument, NULL, 0},
       {"trace", no_argument, NULL, 0},
-                                         {"spi-speed", required_argument, NULL, 0},
-                                         {"no-cs-flags", no_argument, NULL, 0},
+      {"spi-speed", required_argument, NULL, 0},
+      {"no-cs-flags", no_argument, NULL, 0},
       {"nor", no_argument, NULL, 0},
       {"nand", no_argument, NULL, 0},
-                                         {"layout", required_argument, NULL, 0},
-                                         {"version", no_argument, NULL, 0},
-                                         {0, 0, 0, 0}};
+      {"layout", required_argument, NULL, 0},
+      {"version", no_argument, NULL, 0},
+      {0, 0, 0, 0}};
   int option_index = 0;
   int proto = FLASH_PROTO_AUTO;
   int proto_conflict = 0;

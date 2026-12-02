@@ -73,7 +73,7 @@
 #define SR_CMP 0x80  /* Complement protect (NOR-MEM SR1 bit 7) */
 #define SR_SRWD 0x80 /* SR write protect */
 #define SR3_BP3 0x01 /* Extended block protect bit */
-#define SR3_TB  0x04 /* Top/Bottom protect or complement */
+#define SR3_TB 0x04  /* Top/Bottom protect or complement */
 #define SR3_WPS 0x20 /* Write protect selection */
 
 struct chip_info {

@@ -24,10 +24,10 @@ typedef enum {
   SPI_NAND_FLASH_FEATURE_HOLD_CTRL_HAVE = 0x1 << 5,
   SPI_NAND_FLASH_FEATURE_DDR_MODE_HAVE = 0x1 << 6,
   SPI_NAND_FLASH_FEATURE_PLANE_SELECT_HAVE_ENUM = 0x1 << 7,
-  SPI_NAND_FLASH_FEATURE_DIE_SELECT_1_HAVE_ENUM =
-      0x1 << 8, /* Die select by command */
-  SPI_NAND_FLASH_FEATURE_DIE_SELECT_2_HAVE_ENUM =
-      0x1 << 9 /* Die select by register */
+  SPI_NAND_FLASH_FEATURE_DIE_SELECT_1_HAVE_ENUM = 0x1
+      << 8, /* Die select by command */
+  SPI_NAND_FLASH_FEATURE_DIE_SELECT_2_HAVE_ENUM = 0x1
+      << 9 /* Die select by register */
 } SPI_NAND_FLASH_FEATURE_T;
 
 #endif /* _SPI_NAND_FLASH_FEATURE_H_ */

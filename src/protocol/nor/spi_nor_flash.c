@@ -737,8 +737,8 @@ int snor_read(unsigned char *buf, unsigned long from, unsigned long len) {
     cmd[cmd_len++] = (read_addr >> 8) & 0xff;
     cmd[cmd_len++] = read_addr & 0xff;
 
-    if (SPI_CONTROLLER_WriteRead_NByte(cmd, cmd_len,
-                                       &buf[len - remain_len], chunk)) {
+    if (SPI_CONTROLLER_WriteRead_NByte(cmd, cmd_len, &buf[len - remain_len],
+                                       chunk)) {
       if (spi_chip_info->addr4b)
         snor_4byte_mode(0);
       return -1;

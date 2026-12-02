@@ -151,11 +151,10 @@ int usb_hal_ch341_transfer(struct usb_hal *hal, unsigned int writecnt,
      * native path sends; the stream packets follow, each answered with one
      * short IN packet. Send them as one OUT transfer with reads in flight,
      * as native does, instead of a WebUSB round trip per packet. */
-    return usb_bulk_stream(hal->handle, WRITE_EP,
-                           writearr + CH341_PACKET_LENGTH,
-                           writecnt - CH341_PACKET_LENGTH, READ_EP, readarr,
-                           readcnt, CH341_PACKET_LENGTH - 1, CH341_STREAM_DEPTH,
-                           EM_USB_TIMEOUT);
+    return usb_bulk_stream(
+        hal->handle, WRITE_EP, writearr + CH341_PACKET_LENGTH,
+        writecnt - CH341_PACKET_LENGTH, READ_EP, readarr, readcnt,
+        CH341_PACKET_LENGTH - 1, CH341_STREAM_DEPTH, EM_USB_TIMEOUT);
   } else if (writecnt > 0 && readcnt > 0) {
     unsigned int off_out = CH341_PACKET_LENGTH;
     unsigned int off_in = 0;

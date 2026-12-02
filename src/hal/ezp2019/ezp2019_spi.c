@@ -157,9 +157,8 @@ static int ezp_do_connect(void) {
   /* No USB reset — just send CONFIGURE directly.
    * libusb_reset_device() destroys firmware state and aborts in-progress
    * operations (like erase). The branch version never resets. */
-  prepare_command_packet(packet, EZP_CMD_CONNECT,
-                         ezp_chip_size, ezp_chip_pagesize,
-                         ezp_chip_protocol, ezp_chip_timeout,
+  prepare_command_packet(packet, EZP_CMD_CONNECT, ezp_chip_size,
+                         ezp_chip_pagesize, ezp_chip_protocol, ezp_chip_timeout,
                          ezp_chip_id);
   ret = ezp_send_raw_command(packet, result);
   if (ret < 0)

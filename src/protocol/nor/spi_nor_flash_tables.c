@@ -252,6 +252,10 @@ struct chip_info chips_data[] = {
     {"MX25L3205D", 0xc2, 0x2016c220, 64 * 1024, 64, 0},
     {"MX25L6405D", 0xc2, 0x2017c220, 64 * 1024, 128, 0},
     {"MX25L12805D", 0xc2, 0x2018c220, 64 * 1024, 256, 0},
+    /* MX25L25645G (256Mb, 3V) shares RDID C2h 20h 19h with the MX25L25635E.
+     * Both are 64KB-sector, 4-byte-address parts. chip_prob() returns the
+     * leftmost entry on an ID tie, so the newer part is listed first. */
+    {"MX25L25645G", 0xc2, 0x2019c220, 64 * 1024, 512, 1},
     {"MX25L25635E", 0xc2, 0x2019c220, 64 * 1024, 512, 1},
     {"MX25L51245G", 0xc2, 0x201ac220, 64 * 1024, 1024, 1},
     {"MX25U1635F", 0xc2, 0x2535c220, 64 * 1024, 32, 0},
@@ -357,7 +361,7 @@ static void verify_chips_sorted(void) {
 
 struct chip_info *chip_prob_binary_search(u8 mfr_id, u32 jedec,
                                           u32 jedec_strip) {
-  int left, right, mid;
+  int left, right, mid, found = -1;
   struct chip_info *info;
 
   verify_chips_sorted();
@@ -372,15 +376,8 @@ struct chip_info *chip_prob_binary_search(u8 mfr_id, u32 jedec,
     if (info->id == mfr_id) {
       if ((info->jedec_id == jedec) ||
           ((info->jedec_id & 0xffff0000) == jedec_strip)) {
-        long int size = (info->sector_size * info->n_sectors);
-        if ((size >> 10) >= 1024) {
-          printf("Detected SPI NOR Flash: %s, Flash Size: %ld MB\n", info->name,
-                 size >> 20);
-        } else {
-          printf("Detected SPI NOR Flash: %s, Flash Size: %ld KB\n", info->name,
-                 size >> 10);
-        }
-        return info;
+        found = mid;
+        break;
       }
 
       if (jedec_strip > (info->jedec_id & 0xffff0000)) {
@@ -395,5 +392,30 @@ struct chip_info *chip_prob_binary_search(u8 mfr_id, u32 jedec,
     }
   }
 
-  return NULL;
+  if (found < 0)
+    return NULL;
+
+  /* Several parts can share one JEDEC ID (e.g. MX25L25645G / MX25L25635E).
+   * The table is sorted and duplicates are contiguous, so step back to the
+   * first entry sharing this key and let table order decide the reported
+   * name. */
+  while (found > 0) {
+    struct chip_info *prev = &chips_data[found - 1];
+    if (prev->id != mfr_id || (prev->jedec_id & 0xffff0000) !=
+                                  (chips_data[found].jedec_id & 0xffff0000))
+      break;
+    found--;
+  }
+
+  info = &chips_data[found];
+  long int size = (info->sector_size * info->n_sectors);
+  if ((size >> 10) >= 1024) {
+    printf("Detected SPI NOR Flash: %s, Flash Size: %ld MB\n", info->name,
+           size >> 20);
+  } else {
+    printf("Detected SPI NOR Flash: %s, Flash Size: %ld KB\n", info->name,
+           size >> 10);
+  }
+
+  return info;
 }

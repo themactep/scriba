@@ -158,6 +158,8 @@ General:
   -P <prog>    Programmer: ch341a, ch347, ezp2019, auto (default)
   --spi-speed <kHz>  SPI clock limit (CH347 only)
   --no-cs-flags      CH347: separate chip-select commands
+  --nor        Probe SPI NOR only (default: NOR, then NAND)
+  --nand       Probe SPI NAND only
   --layout <file>  Show the partitions of an image file (no programmer)
   --debug      USB debug output
   --trace      Dump all SPI traffic

@@ -46,6 +46,7 @@ int trace_enabled = 0;
 static struct flash_cmd prog;
 static long flash_size = -1;
 static int chip_detected = 0;
+static int flash_proto = FLASH_PROTO_AUTO;
 
 static char chip_name_buf[128] = {0};
 
@@ -53,6 +54,10 @@ extern unsigned int bsize;
 
 void scriba_set_debug(int enable) {
   debug_enabled = enable;
+}
+
+void scriba_set_flash_proto(int proto) {
+  flash_proto = proto;
 }
 
 int scriba_get_debug(void) {
@@ -221,7 +226,7 @@ int scriba_init_programmer(int type) {
 }
 
 int scriba_detect_chip(void) {
-  flash_size = flash_cmd_init(&prog);
+  flash_size = flash_cmd_init(&prog, flash_proto);
   if (flash_size <= 0)
     return -1;
 

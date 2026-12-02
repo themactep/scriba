@@ -46,6 +46,9 @@ void scriba_set_options(unsigned int opts);
 
 /* Chip detection */
 int scriba_detect_chip(void);
+
+/* Restrict detection to one protocol (FLASH_PROTO_*); default probes both. */
+void scriba_set_flash_proto(int proto);
 long scriba_get_flash_size(void);
 const char *scriba_get_chip_name(void);
 int scriba_get_programmer_type(void);

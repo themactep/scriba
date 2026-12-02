@@ -15,7 +15,7 @@
 
 #define __EEPROM___ "or EEPROM"
 
-long flash_cmd_init(struct flash_cmd *cmd) {
+long flash_cmd_init(struct flash_cmd *cmd, int proto) {
   long flen = -1;
 
 #ifdef EEPROM_SUPPORT
@@ -25,11 +25,11 @@ long flash_cmd_init(struct flash_cmd *cmd) {
 
   if ((eepromsize <= 0) && (mw_eepromsize <= 0) && (seepromsize <= 0)) {
 #endif
-    if ((flen = snor_init()) > 0) {
+    if (proto != FLASH_PROTO_NAND && (flen = snor_init()) > 0) {
       cmd->flash_erase = snor_erase;
       cmd->flash_write = snor_write;
       cmd->flash_read = snor_read;
-    } else if ((flen = snand_init()) > 0) {
+    } else if (proto != FLASH_PROTO_NOR && (flen = snand_init()) > 0) {
       cmd->flash_erase = snand_erase;
       cmd->flash_write = snand_write;
       cmd->flash_read = snand_read;

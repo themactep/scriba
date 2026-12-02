@@ -130,6 +130,8 @@ static void usage(const char *program_name) {
            "(default: auto)\n"
       "  --spi-speed <kHz>  SPI clock limit (CH347 only; default 15000)\n"
       "  --no-cs-flags  CH347: separate chip-select commands even on firmware 0341+\n"
+      "  --nor        Probe SPI NOR only (default: NOR, then NAND)\n"
+      "  --nand       Probe SPI NAND only\n"
       "  --layout <file> Show the partitions of an image file (no programmer)\n"
       "  --debug      Enable debug messages for USB communication\n"
       "  --trace      Dump SPI commands and data (implies --debug)\n"
@@ -226,10 +228,14 @@ int main(int argc, char *argv[]) {
       {"trace", no_argument, NULL, 0},
                                          {"spi-speed", required_argument, NULL, 0},
                                          {"no-cs-flags", no_argument, NULL, 0},
+      {"nor", no_argument, NULL, 0},
+      {"nand", no_argument, NULL, 0},
                                          {"layout", required_argument, NULL, 0},
                                          {"version", no_argument, NULL, 0},
                                          {0, 0, 0, 0}};
   int option_index = 0;
+  int proto = FLASH_PROTO_AUTO;
+  int proto_conflict = 0;
 
   while ((c = getopt_long(argc, argv, "diIhveLkl:a:w:r:W:R:o:s:E:f:8P:V",
                           long_options, &option_index)) != -1) {
@@ -259,6 +265,16 @@ int main(int argc, char *argv[]) {
       }
       if (strcmp(lname, "no-cs-flags") == 0) {
         scriba_set_options(SPI_OPT_NO_CS_FLAGS);
+        continue;
+      }
+      if (strcmp(lname, "nor") == 0) {
+        proto_conflict |= (proto == FLASH_PROTO_NAND);
+        proto = FLASH_PROTO_NOR;
+        continue;
+      }
+      if (strcmp(lname, "nand") == 0) {
+        proto_conflict |= (proto == FLASH_PROTO_NOR);
+        proto = FLASH_PROTO_NAND;
         continue;
       }
       if (strcmp(lname, "layout") == 0)
@@ -401,6 +417,12 @@ int main(int argc, char *argv[]) {
     fprintf(stderr, "Conflicting options, only one option at a time.\n\n");
     return 1;
   }
+
+  if (proto_conflict) {
+    fprintf(stderr, "--nor and --nand are mutually exclusive.\n\n");
+    return 1;
+  }
+  scriba_set_flash_proto(proto);
 
   title();
 

@@ -20,7 +20,13 @@ struct flash_cmd {
   int (*flash_write)(unsigned char *buf, unsigned long to, unsigned long len);
 };
 
-long flash_cmd_init(struct flash_cmd *cmd);
+/* Flash protocols to try when detecting a chip. AUTO probes NOR first, then
+ * NAND; the others restrict detection to one protocol. */
+#define FLASH_PROTO_AUTO 0
+#define FLASH_PROTO_NOR 1
+#define FLASH_PROTO_NAND 2
+
+long flash_cmd_init(struct flash_cmd *cmd, int proto);
 void support_flash_list(void);
 int flashcmd_verify(struct flash_cmd *cmd, const unsigned char *data,
                     unsigned long addr, unsigned long len,

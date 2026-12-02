@@ -22,8 +22,22 @@ native CLI and as a WebUSB/WASM page.
 - The CH341A asserts CS inside every `send_command()` (`pluck_cs()` /
   `cs_deassert()`), so a command must not be split across calls. NOR reads
   therefore chunk at 4096 bytes in the protocol layer with a fresh READ each
-  time (`SNOR_READ_CHUNK` is larger natively). The CH347 holds CS across calls
-  through the backend's `chip_select_low/high`.
+  time (`SNOR_READ_CHUNK` is larger natively).
+- CS ownership differs by layer. `src/protocol/nor/` never calls
+  `SPI_CONTROLLER_Chip_Select_*`: each `snor_*` operation is one
+  `send_command()` and the programmer frames it. NAND
+  (`spi_nand_flash_protocol.c`) and SPI EEPROM (`spi_eeprom.c`) drive CS
+  explicitly. The CH347 does both: a command sent outside an explicit
+  selection gets its own CS (`ch347_cs_explicit`), an explicit selection is
+  honoured as before.
+- Detection probes SPI NOR, then SPI NAND (`flash_cmd_init()` in
+  `src/core/flashcmd_api.c`). `FLASH_PROTO_NOR`/`FLASH_PROTO_NAND` via
+  `scriba_set_flash_proto()` pin one protocol; the CLI maps that to `--nor`
+  and `--nand`, which are mutually exclusive.
+- A NOR ID can collide with a NAND table row: `C2 20 19` is both the
+  Macronix 256Mb NOR ID and the prefix the MX35LF2G14AC entry matches on.
+  `spi_nand_probe()` therefore rejects a match when both Get Feature
+  registers read `0xff` (a NOR has no Get Feature).
 - `snor_write()` skips pages that are all 0xFF (programming can only clear
   bits), and unprotects the chip once per call.
 - WebUSB cannot cancel a posted `transferIn`. `usb_bulk_stream()` sets a
@@ -35,6 +49,11 @@ native CLI and as a WebUSB/WASM page.
   CH341A-specific code today.
 
 ## Historical fixes (still relevant)
+- **No NOR on CH347**: the NOR layer never drove CS and the CH347 only asserts
+  it on `cs_select()`, so the first NOR command went out with CS held high,
+  read back `ff`, and detection fell through to the NAND probe. Commands sent
+  outside an explicit selection now get their own CS. Symptom to remember:
+  chip detection that works on a CH341A and misidentifies on a CH347.
 - **CH341A read corruption**: CS was not held across the UIO → SPI stream
   transition. `pluck_cs()` embeds the assertion in the data transfer and
   `cs_deassert()` releases it afterwards; all chip-select calls in the
@@ -59,6 +78,8 @@ SCRIBA_HW=1 SCRIBA_HW_PROG=ch341a ./test.sh   # + identify and a 4 KB read
 ## Useful commands
 ```bash
 scriba -i                                   # identify
+scriba -i --nor                             # identify, SPI NOR only
+scriba -i --nand                            # identify, SPI NAND only
 scriba -R /tmp/read.bin                     # read twice, save if identical
 scriba -r /tmp/sector.bin -a 0 -l 65536     # read 64 KB
 scriba -a 0 -l 65536 -w /tmp/pattern.bin -v # write and verify

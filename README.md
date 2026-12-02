@@ -167,6 +167,10 @@ General:
   -h           Help
 ```
 
+Detection probes SPI NOR first, then SPI NAND. Pin the protocol with `--nor`
+or `--nand` (one at a time) when a part is reported as the wrong kind, or
+when you know what is in the socket.
+
 ## Partition layout
 
 SPI NOR flash in cameras carries no partition table, so scriba works the
@@ -215,6 +219,10 @@ scriba -e                              # full chip erase
 # Debugging
 scriba --debug -i                      # see USB communication
 scriba --trace -r dump.bin             # dump every SPI byte
+
+# Pin the flash protocol
+scriba --nor -i                        # probe SPI NOR only
+scriba --nand -R backup.bin            # probe SPI NAND only
 
 # EEPROM
 scriba -E 93c46 -r eeprom.bin

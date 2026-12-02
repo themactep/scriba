@@ -291,6 +291,9 @@ watch -n 1 'cat /proc/$(pidof scriba)/statm'
 ./scriba -R file.bin # Read twice
 ./scriba -e          # Erase chip
 ./scriba -L          # List chips
+./scriba -i --nor    # Detect, SPI NOR only
+./scriba -i --nand   # Detect, SPI NAND only
+./scriba -i --nor --nand  # Must fail: mutually exclusive
 ```
 
 **Expected Results**:

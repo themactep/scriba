@@ -1299,13 +1299,23 @@ spi_nand_probe(struct SPI_NAND_FLASH_INFO_T *ptr_rtn_device_t) {
   }
 
   if (rtn_status == SPI_NAND_FLASH_RTN_NO_ERROR) {
-    unsigned char feature = 0;
+    unsigned char sr1 = 0, sr2 = 0;
     _SPI_NAND_SEMAPHORE_LOCK();
-    spi_nand_protocol_get_status_reg_1(&feature);
-    _SPI_NAND_PRINTF("Get Status Register 1: 0x%02x\n", feature);
-    spi_nand_protocol_get_status_reg_2(&feature);
-    _SPI_NAND_PRINTF("Get Status Register 2: 0x%02x\n", feature);
-    spi_nand_manufacturer_init(ptr_rtn_device_t);
+    spi_nand_protocol_get_status_reg_1(&sr1);
+    _SPI_NAND_PRINTF("Get Status Register 1: 0x%02x\n", sr1);
+    spi_nand_protocol_get_status_reg_2(&sr2);
+    _SPI_NAND_PRINTF("Get Status Register 2: 0x%02x\n", sr2);
+    if (sr1 == 0xff && sr2 == 0xff) {
+      /* No SPI NAND answers Get Feature with 0xff in both registers; an
+       * unselected or idle bus does. A SPI NOR part returns 0x9F bytes that
+       * can collide with an SPI NAND mfr/dev id (C2 20 is both a Macronix
+       * 256Mb NOR ID and the MX35LF2G14AC), and it has no Get Feature, so
+       * reject the match instead of reading it as NAND. */
+      _SPI_NAND_PRINTF("Both status registers read 0xff, not a SPI NAND.\n");
+      rtn_status = SPI_NAND_FLASH_RTN_PROBE_ERROR;
+    } else {
+      spi_nand_manufacturer_init(ptr_rtn_device_t);
+    }
     _SPI_NAND_SEMAPHORE_UNLOCK();
   }
 

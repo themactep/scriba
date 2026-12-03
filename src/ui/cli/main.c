@@ -54,14 +54,14 @@ extern int spage_size;
 extern int org;
 
 static void title(void) {
-  printf("Scriba (Thingino Programming Tool) v.%s-%s\n", GIT_COMMIT_DATE,
-         GIT_COMMIT_HASH);
+  printf("Scriba (Thingino Programming Tool) v%s\n", SCRIBA_VERSION);
 #ifdef CONFIG_STATIC
   printf("Static");
 #else
   printf("Dynamic");
 #endif
-  printf(" build using libusb %s\n", scriba_get_libusb_version());
+  printf(" build using libusb %s (%s-%s)\n", scriba_get_libusb_version(),
+         GIT_COMMIT_DATE, GIT_COMMIT_HASH);
 }
 
 /* --layout <file>: print the partition layout of an image; no programmer. */

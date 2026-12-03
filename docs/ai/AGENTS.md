@@ -48,6 +48,11 @@ rewrite; `feature/hal` points at the same history.
 - The network programmer is native-only: `src/hal/serprog/` is in the
   native `SRCS`, not `WEB_SRCS`, and its references are `#ifndef
   __EMSCRIPTEN__` guarded. `--host` selects it; AUTO never probes the network.
+- Versioning is semantic. The top-level `VERSION` file is canonical; the
+  Makefile injects `SCRIBA_VERSION` into the CLI and WASM. Bump `VERSION`,
+  add a `CHANGELOG.md` entry, keep `web/package.json` in step, and tag
+  `vX.Y.Z`. Do not put the git date/hash in the version; those are build
+  metadata.
 - Detection probes SPI NOR, then SPI NAND (`flash_cmd_init()` in
   `src/core/flashcmd_api.c`). `FLASH_PROTO_NOR`/`FLASH_PROTO_NAND` via
   `scriba_set_flash_proto()` pin one protocol; the CLI maps that to `--nor`
@@ -88,6 +93,7 @@ rewrite; `feature/hal` points at the same history.
 ## Build and test
 ```bash
 make                      # native CLI -> build/bin/scriba
+make version              # print the semantic version
 make web                  # WASM -> web/public/wasm/scriba.{js,wasm}
 ./test.sh                 # CLI regression suite, no hardware needed
 SCRIBA_HW=1 SCRIBA_HW_PROG=ch341a ./test.sh   # + identify and a 4 KB read

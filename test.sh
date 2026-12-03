@@ -28,13 +28,13 @@ fi
 
 # --- version ---
 echo "[version]"
-if "$BIN" --version 2>&1 | grep -q "Scriba (Thingino Programming Tool) v\."; then
+if "$BIN" --version 2>&1 | grep -qE "Scriba \(Thingino Programming Tool\) v[0-9]+\.[0-9]+\.[0-9]+"; then
     ok "--version prints version string"
 else
     fail "--version" "missing version string"
 fi
 
-if "$BIN" -V 2>&1 | grep -q "Scriba (Thingino Programming Tool) v\."; then
+if "$BIN" -V 2>&1 | grep -qE "Scriba \(Thingino Programming Tool\) v[0-9]+\.[0-9]+\.[0-9]+"; then
     ok "-V prints version string"
 else
     fail "-V" "missing version string"

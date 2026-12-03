@@ -7,7 +7,9 @@ endif
 PKG        = $(TARGET)
 GIT_COMMIT_DATE = $(shell git log -1 --format="%cd" --date=format:%Y%m%d)
 GIT_COMMIT_HASH = $(shell git rev-parse --short HEAD)
-VERSION    = $(GIT_COMMIT_DATE)-$(GIT_COMMIT_HASH)
+# Semantic version, from the top-level VERSION file. Release builds must bump
+# it and add a CHANGELOG entry.
+VERSION   ?= $(shell cat VERSION 2>/dev/null || echo 0.0.0)
 
 DL_DIR    ?= $(CURDIR)/dl
 BUILD_DIR  = $(CURDIR)/build
@@ -22,7 +24,7 @@ STRIP     ?= strip
 INSTALL   ?= install
 PREFIX    ?= /usr
 BINDIR    ?= $(PREFIX)/bin
-CFLAGS     = -std=gnu99 -Wall -O2 -D_FILE_OFFSET_BITS=64 -DGIT_COMMIT_DATE=\"$(GIT_COMMIT_DATE)\" -DGIT_COMMIT_HASH=\"$(GIT_COMMIT_HASH)\"
+CFLAGS     = -std=gnu99 -Wall -O2 -D_FILE_OFFSET_BITS=64 -DGIT_COMMIT_DATE=\"$(GIT_COMMIT_DATE)\" -DGIT_COMMIT_HASH=\"$(GIT_COMMIT_HASH)\" -DSCRIBA_VERSION=\"$(VERSION)\"
 CFLAGS    += -I$(SRC_DIR) -I$(SRC_DIR)/core -I$(SRC_DIR)/hal -I$(SRC_DIR)/hal/ch341a
 CFLAGS    += -I$(SRC_DIR)/hal/ch347 -I$(SRC_DIR)/hal/ezp2019 -I$(SRC_DIR)/hal/usb
 CFLAGS    += -I$(SRC_DIR)/hal/serprog
@@ -82,10 +84,13 @@ endif
 TEST_IMG ?= test_image.bin
 IMG_SIZE ?= 1M
 
-.PHONY: all clean strip install web web-dist web-serve check-emsdk help test-img
+.PHONY: all clean strip install web web-dist web-serve check-emsdk help test-img version
 
 all: $(TARGET) $(TARGET_BIN) strip
 	@echo "Build complete. Run 'make install' to install."
+
+version:
+	@echo $(VERSION)
 
 help:
 	@echo "Usage: make [target]"
@@ -102,6 +107,9 @@ help:
 	@echo "  web-dist        Build WASM + Vite frontend (web/dist/)"
 	@echo "  web-serve       Build + serve dist on http://localhost:8080"
 
+	@echo
+	@echo "Release:"
+	@echo "  version           Print the semantic version"
 	@echo
 	@echo "Test targets:"
 	@echo "  test-img          Generate random test image (override TEST_IMG, IMG_SIZE)"
@@ -153,7 +161,7 @@ WEB_JS_LIB     = $(WEB_DIR)/src/libusb-webusb.js
 WEB_ASYNCIFY_JSON = $(WEB_BUILD_DIR)/asyncify_imports.json
 
 WEB_CFLAGS  = -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-unused-variable -O2
-WEB_CFLAGS += -DGIT_COMMIT_DATE=\"web\" -DGIT_COMMIT_HASH=\"wasm\"
+WEB_CFLAGS += -DGIT_COMMIT_DATE=\"web\" -DGIT_COMMIT_HASH=\"wasm\" -DSCRIBA_VERSION=\"$(VERSION)\"
 WEB_CFLAGS += -I$(WEB_DIR)/libusb-stub -I$(SRC_DIR) -I$(SRC_DIR)/core -I$(SRC_DIR)/hal
 WEB_CFLAGS += -I$(SRC_DIR)/hal/ch341a -I$(SRC_DIR)/hal/ch347 -I$(SRC_DIR)/hal/ezp2019 -I$(SRC_DIR)/hal/usb
 WEB_CFLAGS += -I$(SRC_DIR)/protocol/nor -I$(SRC_DIR)/protocol/nand -I$(SRC_DIR)/protocol/eeprom

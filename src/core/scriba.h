@@ -16,6 +16,12 @@
 
 #include <stdint.h>
 
+/* Semantic version. The Makefile reads the top-level VERSION file and passes
+ * this in; the fallback is only for builds made outside the normal targets. */
+#ifndef SCRIBA_VERSION
+#define SCRIBA_VERSION "dev"
+#endif
+
 /* Programmer types */
 #define SCRIBA_PROGRAMMER_AUTO 2
 #define SCRIBA_PROGRAMMER_CH341A 0

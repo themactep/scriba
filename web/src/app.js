@@ -489,6 +489,10 @@ async function initModule() {
         console.log('WASM module loaded (' +
             (Module.HEAPU8.length / 1024 / 1024).toFixed(1) + ' MB heap)');
 
+        var version = Module.ccall('scriba_get_version', 'string', [], []);
+        var versionEl = document.getElementById('version-number');
+        if (versionEl && version) versionEl.textContent = 'v' + version;
+
         scribaReady = true;
         log('Ready - click Connect to select your SPI programmer');
     } catch (e) {

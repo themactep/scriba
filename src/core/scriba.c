@@ -41,10 +41,6 @@
 int debug_enabled = 0;
 int trace_enabled = 0;
 
-#ifndef SCRIBA_BUILD
-#define SCRIBA_BUILD "dev"
-#endif
-
 /* Dispatch table set by scriba_detect_chip() -> flash_cmd_init(). */
 static struct flash_cmd prog;
 static long flash_size = -1;
@@ -74,8 +70,7 @@ void scriba_set_trace(int enable) {
 }
 
 const char *scriba_get_version(void) {
-  static const char info[] = "scriba-" SCRIBA_BUILD;
-  return info;
+  return SCRIBA_VERSION;
 }
 
 const char *scriba_get_libusb_version(void) {

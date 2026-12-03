@@ -4,6 +4,8 @@ A command-line flash programming tool for IP camera chips. Scriba reads, writes,
 erases, and verifies SPI NOR, SPI NAND, and EEPROM memory using inexpensive USB
 programmers. Built for the [Thingino](https://github.com/themactep/thingino-firmware) firmware project.
 
+**Current version: 1.0.0** — see [CHANGELOG.md](CHANGELOG.md).
+
 ## Quick Start
 
 ```bash
@@ -13,6 +15,9 @@ make && sudo make install
 
 # Identify the flash chip
 scriba -i
+
+# Show the version
+scriba -V
 
 # Save a backup
 scriba -R backup.bin
@@ -267,6 +272,20 @@ SCRIBA_HW=1 SCRIBA_HW_PROG=ch341a ./test.sh  # + identify and a 4 KB read
 The hardware pass is read-only: it identifies the chip and reads the first
 4 KB. Use `SCRIBA_HW_PROG` to pick the programmer when more than one is
 connected.
+
+## Versioning
+
+Scriba uses [Semantic Versioning](https://semver.org/). The canonical version
+is the top-level `VERSION` file; `make` injects it into the CLI and WASM builds
+as `SCRIBA_VERSION`.
+
+```bash
+make version      # print the version
+scriba -V         # print the version of a built binary
+```
+
+Release history is in [CHANGELOG.md](CHANGELOG.md); releases are tagged
+`vX.Y.Z`.
 
 ---
 

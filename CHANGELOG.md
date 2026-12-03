@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to Scriba are documented in this file. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-03
+
+First release of the HAL-based Scriba. Semantic versioning starts here.
+
+### Added
+
+- HAL-based source layout: `src/core/`, `src/hal/<programmer>/`,
+  `src/protocol/{nor,nand,eeprom}/`, `src/ui/cli/`, and `web/`.
+- Programmers: CH341A, CH347T in mode 1, CH347F, EZP2019, EZP2019+, EZP2023.
+- serprog over TCP (`--host`, port 8888): host names, `.local` names, IPv4
+  and IPv6. The thingino backpack's `S_PIN_STATE` chip handover and its
+  `O_PROGRAM` page-programming command are supported.
+- SPI NOR, SPI NAND, and SPI EEPROM programming; I2C and Microwire EEPROM on
+  the CH341A.
+- CLI and WebUSB/WASM frontends, partition-layout reporting, `--nor`/`--nand`
+  protocol pinning, read-twice verification (`-R`), and erase-write-verify
+  (`-W`).
+- `make version`, the top-level `VERSION` file, and `SCRIBA_VERSION` exposed
+  through `scriba -V` and the WASM API.
+
+### Changed
+
+- The pre-HAL `master` is archived as the annotated tag `legacy-master` and
+  the branch `master-archive`; `master` is the HAL rewrite.
+- `--spi-speed` applies to the CH347 and serprog. `--host` alone selects
+  serprog; AUTO never probes the network.
+
+### Fixed
+
+- `-W` erases the requested range before writing the file. A file smaller than
+  the chip no longer leaves `snor_erase()` in an underflowing loop.
+- serprog survives a dropped connection (`MSG_NOSIGNAL`), applies a connect
+  timeout, and no longer reports a clock it did not set.
+
+### Known limitations
+
+- SPI NAND over serprog is not supported yet: the NAND ID probe reads three
+  times in one chip select, which serprog cannot continue. Detection is
+  NOR-only over serprog and `--nand` is refused.

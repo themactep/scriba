@@ -55,7 +55,7 @@ jobs:
 
       - name: Set up MSYS2 (Windows)
         if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@f84a36b4009b96413f91c01441130855db9392e5 # v2.9.0
+        uses: msys2/setup-msys2@8c6ee775b9f68e990fd88a6be4453a5c82761d31 # main, cache input + node24
         with:
           msystem: MINGW64
           update: false

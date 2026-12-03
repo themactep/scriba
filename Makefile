@@ -70,7 +70,7 @@ override STATIC_LIBUSB = yes
 endif
 
 ifeq ($(STATIC_LIBUSB), yes)
-CFLAGS  += -I$(LOCAL_INSTALL_PREFIX)/include/libusb-1.0
+CFLAGS  += -I$(LOCAL_INSTALL_PREFIX)/include
 LDFLAGS += -L$(LOCAL_INSTALL_PREFIX)/lib
 LIBS    += -pthread
 else

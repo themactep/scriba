@@ -59,6 +59,7 @@ jobs:
         with:
           msystem: MINGW64
           update: false
+          cache: false
           install: base-devel mingw-w64-x86_64-toolchain curl tar bzip2 pkg-config
 
       - name: Build (Linux/macOS)

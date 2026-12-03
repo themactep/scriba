@@ -4,6 +4,7 @@ on:
   push:
     branches: [master]
     paths:
+      - 'VERSION'
       - 'Makefile'
       - 'src/**'
       - 'web/**'

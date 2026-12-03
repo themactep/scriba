@@ -110,7 +110,7 @@ endif
 TEST_IMG ?= test_image.bin
 IMG_SIZE ?= 1M
 
-.PHONY: all clean strip install web web-dist web-serve check-emsdk help test-img version
+.PHONY: all clean strip install web web-dist web-serve check-emsdk help test-img test-mock version
 
 all: $(TARGET) $(TARGET_BIN) strip
 	@echo "Build complete. Run 'make install' to install."
@@ -139,6 +139,7 @@ help:
 	@echo
 	@echo "Test targets:"
 	@echo "  test-img          Generate random test image (override TEST_IMG, IMG_SIZE)"
+	@echo "  test-mock         Build + run the CH347 backend host test (ASan/UBSan, no hardware)"
 	@echo
 	@echo "Build variants:"
 	@echo "  STATIC_LIBUSB=yes  Link the bundled libusb, no system libusb"
@@ -303,6 +304,20 @@ install: $(TARGET_BIN) install-rules
 test-img:
 	dd if=/dev/urandom of=$(TEST_IMG) bs=$(IMG_SIZE) count=1
 	@echo "Created $(TEST_IMG) ($(IMG_SIZE))"
+
+# Host regression test for the CH347 SPI backend: the real
+# src/hal/ch347/ch347_spi.c driven against an in-process CH347 emulated at the
+# USB-packet level, with its usb_hal seam faked. Test-only: not in SRCS or the
+# release build, needs no programmer or flash chip.
+TEST_MOCK_BIN   = $(BUILD_DIR)/test-mock
+TEST_MOCK_SRCS  = tests/mock_ch347.c $(SRC_DIR)/hal/ch347/ch347_spi.c
+TEST_MOCK_CFLAGS = -std=gnu11 -Wall -Wextra -g -O1 -fsanitize=address,undefined \
+	-I$(SRC_DIR) -I$(SRC_DIR)/hal -I$(SRC_DIR)/hal/ch347 -I$(SRC_DIR)/hal/usb
+
+test-mock:
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(TEST_MOCK_CFLAGS) $(TEST_MOCK_SRCS) -o $(TEST_MOCK_BIN)
+	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 $(TEST_MOCK_BIN)
 
 install-rules:
 	$(INSTALL) -m 0664 -D res/40-persistent-ch341a.rules $(DESTDIR)/etc/udev/rules.d/40-persistent-ch341a.rules

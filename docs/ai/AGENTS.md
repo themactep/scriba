@@ -107,7 +107,19 @@ make version              # print the semantic version
 make web                  # WASM -> web/public/wasm/scriba.{js,wasm}
 ./test.sh                 # CLI regression suite, no hardware needed
 SCRIBA_HW=1 SCRIBA_HW_PROG=ch341a ./test.sh   # + identify and a 4 KB read
+make test-mock            # CH347 backend host test (ASan/UBSan), no hardware
 ```
+
+`make test-mock` builds `tests/mock_ch347.c` and runs it: the real
+`src/hal/ch347/ch347_spi.c` against an in-process CH347 emulated at the USB
+packet level (the `usb_hal` seam is faked), with a SPI flash behind it. It is
+test-only — not in `SRCS`, `WEB_SRCS`, or release builds. It guards the
+transport/CS layer the CLI suite cannot reach: detection, that a NOR command
+the flash layer does not frame still gets CS asserted (RDID/read return real
+bytes, not `0xFF`), that a write-only command is transmitted, and that CS is
+released — across CS-flag, `--no-cs-flags`, and legacy firmware. Add a case
+here when you touch CS framing, the `0xC0`–`0xC4`/`0xCA` wire protocol, or the
+read-frame reassembly in `ch347_spi.c`.
 
 ## Useful commands
 ```bash

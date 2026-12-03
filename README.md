@@ -281,11 +281,22 @@ scriba -E 24c32 -w eeprom.bin
 make
 ./test.sh                                    # CLI tests, no hardware needed
 SCRIBA_HW=1 SCRIBA_HW_PROG=ch341a ./test.sh  # + identify and a 4 KB read
+make test-mock                               # CH347 backend host test (ASan/UBSan)
 ```
 
 The hardware pass is read-only: it identifies the chip and reads the first
 4 KB. Use `SCRIBA_HW_PROG` to pick the programmer when more than one is
 connected.
+
+`make test-mock` runs `tests/mock_ch347.c`: the real
+`src/hal/ch347/ch347_spi.c` driven against an in-process CH347 emulated at the
+USB-packet level, with a SPI flash behind it and the `usb_hal` seam faked. It
+needs no programmer or flash chip. It checks device detection, that RDID and
+data reads clock real bytes rather than `0xFF` (i.e. CS is asserted for a
+command the NOR layer does not frame), that a write-only command is actually
+transmitted, and that CS is released after every transaction — across CS-flag
+firmware, forced `--no-cs-flags`, and legacy firmware. The CLI suites in
+`test.sh` cannot see this transport/CS layer; `make test-mock` guards it.
 
 ## Versioning
 

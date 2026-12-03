@@ -32,7 +32,7 @@
 #include "spi_controller.h"
 #include "spi_nand_flash.h"
 #include "spi_nor_flash.h"
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(SCRIBA_NO_SERPROG)
 #include "serprog_spi.h"
 #endif
 
@@ -202,7 +202,7 @@ int scriba_init_programmer(int type) {
     if (ret == 0)
       SPI_CONTROLLER_Init(PROGRAMMER_CH347);
     return ret;
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(SCRIBA_NO_SERPROG)
   } else if (type == SCRIBA_PROGRAMMER_SERPROG) {
     programmer_type = PROGRAMMER_SERPROG;
     int ret = serprog_spi_init();
@@ -236,7 +236,7 @@ int scriba_detect_chip(void) {
 
   /* serprog cannot continue a transaction after a read, and the NAND probe
    * reads its ID one byte at a time, so pin detection to NOR there. */
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(SCRIBA_NO_SERPROG)
   if (programmer_type == PROGRAMMER_SERPROG && proto == FLASH_PROTO_AUTO)
     proto = FLASH_PROTO_NOR;
 #endif
@@ -330,7 +330,7 @@ void scriba_shutdown(void) {
     ezp2019_spi_shutdown();
   else if (programmer_type == PROGRAMMER_CH347)
     ch347_spi_shutdown();
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(SCRIBA_NO_SERPROG)
   else if (programmer_type == PROGRAMMER_SERPROG)
     serprog_spi_shutdown();
 #endif

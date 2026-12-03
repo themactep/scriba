@@ -92,7 +92,8 @@ runs of pages itself, with its own command for it, so a whole 16 MB chip
 erases, writes and verifies in under three minutes over Wi-Fi. Other serprog
 programmers get the plain path, about 7 KB/s over Wi-Fi; blank pages are
 skipped either way. SPI NAND is not supported over serprog yet; use `--nor`
-or a USB programmer.
+or a USB programmer. The Windows build is USB-only; serprog needs POSIX
+sockets.
 
 ## Build & Install
 

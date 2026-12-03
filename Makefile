@@ -48,11 +48,18 @@ SRCS  = src/core/flash_layout.c \
 	src/hal/ch341a/ch341a_spi.c \
 	src/hal/ch347/ch347_spi.c \
 	src/hal/ezp2019/ezp2019_spi.c \
-	src/hal/serprog/serprog_spi.c \
 	src/hal/usb/libusb.c \
 	src/core/scriba.c \
 	src/timer.c \
 	src/ui/cli/main.c
+
+# serprog uses POSIX sockets; leave it out of Windows cross builds.
+NO_SERPROG ?= no
+ifeq ($(NO_SERPROG), yes)
+CFLAGS += -DSCRIBA_NO_SERPROG
+else
+SRCS += src/hal/serprog/serprog_spi.c
+endif
 
 LIBUSB_VERSION := 1.0.30
 LIBUSB_BUNDLE := libusb-$(LIBUSB_VERSION).tar.bz2
@@ -60,6 +67,8 @@ LIBUSB_TARBALL_URL := https://github.com/libusb/libusb/releases/download/v$(LIBU
 LIBUSB_TARBALL := $(DL_DIR)/$(LIBUSB_BUNDLE)
 LIBUSB_SRC_DIR := $(LOCAL_SRC_DIR)/libusb-$(LIBUSB_VERSION)
 LIBUSB_STATIC_ARCHIVE = $(LOCAL_INSTALL_PREFIX)/lib/libusb-1.0.a
+# Set to e.g. x86_64-w64-mingw32 to cross-compile libusb for Windows.
+LIBUSB_CONFIGURE_HOST ?=
 
 # Build and link the bundled libusb instead of the system one. CONFIG_STATIC
 # additionally links the final executable statically, which works on Linux and
@@ -134,6 +143,7 @@ help:
 	@echo "Build variants:"
 	@echo "  STATIC_LIBUSB=yes  Link the bundled libusb, no system libusb"
 	@echo "  CONFIG_STATIC=yes  Fully static executable (Linux/MinGW)"
+	@echo "  NO_SERPROG=yes     Omit serprog (POSIX sockets only)"
 
 scriba:
 	@echo "Building $(TARGET) with dynamic libusb..."
@@ -157,7 +167,7 @@ endif
 $(LIBUSB_STATIC_ARCHIVE): $(LIBUSB_SRC_DIR)/configure
 	@echo "Building static libusb..."
 	@cd $(LIBUSB_SRC_DIR); \
-	./configure --prefix="$(LOCAL_INSTALL_PREFIX)" --enable-static --disable-shared --disable-udev || exit 1; \
+	./configure $(if $(LIBUSB_CONFIGURE_HOST),--host=$(LIBUSB_CONFIGURE_HOST),) --prefix="$(LOCAL_INSTALL_PREFIX)" --enable-static --disable-shared --disable-udev || exit 1; \
 	$(MAKE); \
 	$(MAKE) install
 

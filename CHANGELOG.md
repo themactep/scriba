@@ -45,3 +45,5 @@ First release of the HAL-based Scriba. Semantic versioning starts here.
 - SPI NAND over serprog is not supported yet: the NAND ID probe reads three
   times in one chip select, which serprog cannot continue. Detection is
   NOR-only over serprog and `--nand` is refused.
+- serprog is not in the Windows build: it uses POSIX sockets. The released
+  Windows binary is USB-only.

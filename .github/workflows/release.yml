@@ -32,9 +32,11 @@ jobs:
           - name: linux-x86_64
             os: ubuntu-22.04
             make_args: STATIC_LIBUSB=yes
+          # Cross-compiled on the Linux runner: no Windows runner or MSYS2
+          # action is involved, and the result is a single static .exe.
           - name: windows-x86_64
-            os: windows-latest
-            make_args: CONFIG_STATIC=yes
+            os: ubuntu-22.04
+            make_args: CONFIG_STATIC=yes NO_SERPROG=yes
           - name: macos-x86_64
             os: macos-15-intel
             make_args: STATIC_LIBUSB=yes
@@ -48,33 +50,35 @@ jobs:
           fetch-depth: 0
 
       - name: Install build dependencies (Linux)
-        if: runner.os == 'Linux'
+        if: matrix.name == 'linux-x86_64'
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential curl bzip2 pkg-config
 
-      - name: Set up MSYS2 (Windows)
-        if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@8c6ee775b9f68e990fd88a6be4453a5c82761d31 # main, cache input + node24
-        with:
-          msystem: MINGW64
-          update: false
-          cache: false
-          install: base-devel mingw-w64-x86_64-toolchain curl tar bzip2 pkg-config
+      - name: Install MinGW toolchain (Windows cross)
+        if: matrix.name == 'windows-x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 \
+            binutils-mingw-w64-x86-64 zip
 
       - name: Build (Linux/macOS)
-        if: runner.os != 'Windows'
+        if: matrix.name != 'windows-x86_64'
         run: make ${{ matrix.make_args }}
 
-      # The Makefile builds a fully static .exe with CONFIG_STATIC=yes. Name
-      # the target explicitly so make, strip and the packaging agree on .exe.
-      - name: Build (Windows)
-        if: runner.os == 'Windows'
-        shell: msys2 {0}
-        run: make ${{ matrix.make_args }} TARGET_BIN=build/bin/scriba.exe
+      - name: Build (Windows cross)
+        if: matrix.name == 'windows-x86_64'
+        run: |
+          export CC=x86_64-w64-mingw32-gcc
+          export CXX=x86_64-w64-mingw32-g++
+          export STRIP=x86_64-w64-mingw32-strip
+          make ${{ matrix.make_args }} \
+            LIBUSB_CONFIGURE_HOST=x86_64-w64-mingw32 \
+            TARGET_BIN=build/bin/scriba.exe
 
       - name: Package (Linux/macOS)
-        if: runner.os != 'Windows'
+        if: matrix.name != 'windows-x86_64'
         run: |
           version="$(cat VERSION)"
           mkdir -p pkg
@@ -87,28 +91,22 @@ jobs:
           tar -czf "scriba-${version}-${{ matrix.name }}.tar.gz" -C pkg .
           ls -l "scriba-${version}-${{ matrix.name }}.tar.gz"
 
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
+      - name: Package (Windows cross)
+        if: matrix.name == 'windows-x86_64'
         run: |
-          $version = (Get-Content VERSION -Raw).Trim()
-          Compress-Archive -Path 'build/bin/scriba.exe','LICENSE','README.md' `
-            -DestinationPath "scriba-$version-${{ matrix.name }}.zip"
-          Get-Item "scriba-$version-${{ matrix.name }}.zip"
+          version="$(cat VERSION)"
+          zip -j "scriba-${version}-${{ matrix.name }}.zip" \
+            build/bin/scriba.exe LICENSE README.md
+          ls -l "scriba-${version}-${{ matrix.name }}.zip"
 
-      - name: Upload (Linux/macOS)
-        if: runner.os != 'Windows'
+      - name: Upload release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(cat VERSION)"
-          gh release upload "$TAG" "scriba-${version}-${{ matrix.name }}.tar.gz" --clobber
-
-      - name: Upload (Windows)
-        if: runner.os == 'Windows'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: |
-          $version = (Get-Content VERSION -Raw).Trim()
-          gh release upload "$env:TAG" "scriba-$version-${{ matrix.name }}.zip" --clobber
+          name="${{ matrix.name }}"
+          case "$name" in
+            windows-*) ext=zip ;;
+            *) ext=tar.gz ;;
+          esac
+          gh release upload "$TAG" "scriba-${version}-${name}.${ext}" --clobber

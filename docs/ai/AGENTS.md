@@ -47,7 +47,9 @@ rewrite; `feature/hal` points at the same history.
   `snor_write()` hands it runs of non-blank pages up to 64 KB.
 - The network programmer is native-only: `src/hal/serprog/` is in the
   native `SRCS`, not `WEB_SRCS`, and its references are `#ifndef
-  __EMSCRIPTEN__` guarded. `--host` selects it; AUTO never probes the network.
+  __EMSCRIPTEN__` guarded. It also uses POSIX sockets, so the Windows cross
+  build passes `NO_SERPROG=yes` (defines `SCRIBA_NO_SERPROG`, omits the
+  source). `--host` selects it; AUTO never probes the network.
 - Versioning is semantic. The top-level `VERSION` file is canonical; the
   Makefile injects `SCRIBA_VERSION` into the CLI and WASM. Bump `VERSION`,
   add a `CHANGELOG.md` entry, keep `web/package.json` in step, and tag

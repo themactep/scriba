@@ -34,11 +34,21 @@
 #include "flashcmd_api.h"
 #include "operations.h"
 #include "scriba.h"
+#if !defined(SCRIBA_NO_SERPROG)
 #include "serprog_spi.h"
+#endif
 #include "spi_controller.h"
 #include "spi_nand_flash.h"
 #include "spi_nor_flash.h"
 #include "timer.h"
+
+#if defined(SCRIBA_NO_SERPROG)
+#define SERPROG_OPTIONS ""
+#define SERPROG_SPEED ""
+#else
+#define SERPROG_OPTIONS "serprog, "
+#define SERPROG_SPEED " and serprog"
+#endif
 
 extern unsigned int bsize;
 
@@ -128,12 +138,13 @@ static void usage(const char *program_name) {
       "General:\n"
       "  -h           Display help\n"
       "  -L           List supported chips\n"
-      "  -P <prog>    Programmer type: ch341a, ch347, ezp2019, serprog, auto "
+      "  -P <prog>    Programmer type: ch341a, ch347, ezp2019, %sauto "
       "(default: auto)\n"
+#if !defined(SCRIBA_NO_SERPROG)
       "  --host <host[:port]>  serprog over TCP, e.g. a thingino backpack "
       "(port 8888)\n"
-      "  --spi-speed <kHz>  SPI clock limit (CH347 and serprog; CH347 default "
-      "15000)\n"
+#endif
+      "  --spi-speed <kHz>  SPI clock limit (CH347%s; CH347 default 15000)\n"
       "  --no-cs-flags  CH347: separate chip-select commands even on firmware "
       "0341+\n"
       "  --nor        Probe SPI NOR only (default: NOR, then NAND)\n"
@@ -143,7 +154,7 @@ static void usage(const char *program_name) {
       "  --trace      Dump SPI commands and data (implies --debug)\n"
       "  -V           Print version and exit\n"
       "  --version    Print version and exit\n",
-      program_name);
+      program_name, SERPROG_OPTIONS, SERPROG_SPEED);
   printf("%s", use);
   exit(0);
 }
@@ -285,6 +296,7 @@ int main(int argc, char *argv[]) {
         continue;
       }
       if (strcmp(lname, "host") == 0) {
+#if !defined(SCRIBA_NO_SERPROG)
         if (serprog_set_host(optarg)) {
           fprintf(stderr,
                   "Invalid --host value: %s (host, host:port or "
@@ -292,6 +304,12 @@ int main(int argc, char *argv[]) {
                   optarg);
           exit(1);
         }
+#else
+        fprintf(stderr,
+                "--host (serprog) is not supported in this build (POSIX "
+                "sockets only)\n");
+        exit(1);
+#endif
         continue;
       }
       if (strcmp(lname, "layout") == 0)
@@ -404,15 +422,21 @@ int main(int argc, char *argv[]) {
       else if (strcmp(optarg, "ch347") == 0)
         programmer_type = PROGRAMMER_CH347;
       else if (strcmp(optarg, "serprog") == 0 ||
-               strcmp(optarg, "backpack") == 0)
+               strcmp(optarg, "backpack") == 0) {
+#if defined(SCRIBA_NO_SERPROG)
+        fprintf(stderr, "serprog is not supported in this build (POSIX sockets "
+                        "only)\n");
+        exit(1);
+#else
         programmer_type = PROGRAMMER_SERPROG;
-      else if (strcmp(optarg, "auto") == 0)
+#endif
+      } else if (strcmp(optarg, "auto") == 0)
         programmer_type = PROGRAMMER_AUTO;
       else {
         fprintf(stderr,
                 "Unknown programmer type: %s (use ch341a, ch347, ezp2019, "
-                "serprog, or auto)\n",
-                optarg);
+                "%sor auto)\n",
+                optarg, SERPROG_OPTIONS);
         exit(1);
       }
       SPI_CONTROLLER_Init(programmer_type);
@@ -445,12 +469,14 @@ int main(int argc, char *argv[]) {
   scriba_set_flash_proto(proto);
 
   /* A host names the programmer; serprog needs one. */
+#if !defined(SCRIBA_NO_SERPROG)
   if (serprog_has_host() && programmer_type == PROGRAMMER_AUTO)
     programmer_type = PROGRAMMER_SERPROG;
   if (programmer_type == PROGRAMMER_SERPROG && !serprog_has_host()) {
     fprintf(stderr, "serprog needs --host <host[:port]>\n\n");
     return 1;
   }
+#endif
   if (programmer_type == PROGRAMMER_SERPROG && proto == FLASH_PROTO_NAND) {
     fprintf(stderr, "SPI NAND is not supported over serprog yet; use --nor "
                     "or a USB programmer.\n\n");

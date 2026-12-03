@@ -100,7 +100,8 @@ or a USB programmer.
 
 ```bash
 make              # dynamic linking (needs libusb-1.0 installed)
-make static       # static build (bundles libusb)
+make STATIC_LIBUSB=yes  # link the bundled libusb, no system libusb needed
+make static       # fully static executable (Linux/MinGW)
 sudo make install # installs binary + udev rules, reloads udev
 ```
 

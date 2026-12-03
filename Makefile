@@ -59,16 +59,33 @@ LIBUSB_BUNDLE := libusb-$(LIBUSB_VERSION).tar.bz2
 LIBUSB_TARBALL_URL := https://github.com/libusb/libusb/releases/download/v$(LIBUSB_VERSION)/$(LIBUSB_BUNDLE)
 LIBUSB_TARBALL := $(DL_DIR)/$(LIBUSB_BUNDLE)
 LIBUSB_SRC_DIR := $(LOCAL_SRC_DIR)/libusb-$(LIBUSB_VERSION)
-STATIC_LIBUSB = $(LOCAL_INSTALL_PREFIX)/lib/libusb-1.0.a
+LIBUSB_STATIC_ARCHIVE = $(LOCAL_INSTALL_PREFIX)/lib/libusb-1.0.a
 
+# Build and link the bundled libusb instead of the system one. CONFIG_STATIC
+# additionally links the final executable statically, which works on Linux and
+# MinGW but not on macOS; macOS links libc dynamically and libusb statically.
+STATIC_LIBUSB ?= no
 ifeq ($(CONFIG_STATIC), yes)
-# Adjust flags for locally built static libusb
-CFLAGS  += -DCONFIG_STATIC
+override STATIC_LIBUSB = yes
+endif
+
+ifeq ($(STATIC_LIBUSB), yes)
 CFLAGS  += -I$(LOCAL_INSTALL_PREFIX)/include/libusb-1.0
-LDFLAGS += -L$(LOCAL_INSTALL_PREFIX)/lib -static
+LDFLAGS += -L$(LOCAL_INSTALL_PREFIX)/lib
 LIBS    += -pthread
 else
 LIBS    += -ludev
+endif
+
+ifeq ($(CONFIG_STATIC), yes)
+CFLAGS  += -DCONFIG_STATIC
+LDFLAGS += -static
+endif
+
+ifeq ($(shell uname -s),Darwin)
+ifeq ($(STATIC_LIBUSB), yes)
+LIBS += -lobjc -framework IOKit -framework CoreFoundation -framework Security
+endif
 endif
 
 ifeq ($(EEPROM_SUPPORT), yes)
@@ -114,13 +131,14 @@ help:
 	@echo "Test targets:"
 	@echo "  test-img          Generate random test image (override TEST_IMG, IMG_SIZE)"
 	@echo
-	@echo "Debug:"
-	@echo "  CONFIG_STATIC=yes  Build with static libusb"
+	@echo "Build variants:"
+	@echo "  STATIC_LIBUSB=yes  Link the bundled libusb, no system libusb"
+	@echo "  CONFIG_STATIC=yes  Fully static executable (Linux/MinGW)"
 
 scriba:
 	@echo "Building $(TARGET) with dynamic libusb..."
 
-scriba-static: $(STATIC_LIBUSB)
+scriba-static: $(LIBUSB_STATIC_ARCHIVE)
 	@echo "Building $(TARGET) with static libusb..."
 
 static:
@@ -132,7 +150,11 @@ $(TARGET_BIN): $(SRCS)
 	mkdir -p $(TARGET_DIR)
 	$(CC) $(CFLAGS) $(SRCS) $(LDFLAGS) $(LIBS) -o $@
 
-$(STATIC_LIBUSB): $(LIBUSB_SRC_DIR)/configure
+ifeq ($(STATIC_LIBUSB), yes)
+$(TARGET_BIN): $(LIBUSB_STATIC_ARCHIVE)
+endif
+
+$(LIBUSB_STATIC_ARCHIVE): $(LIBUSB_SRC_DIR)/configure
 	@echo "Building static libusb..."
 	@cd $(LIBUSB_SRC_DIR); \
 	./configure --prefix="$(LOCAL_INSTALL_PREFIX)" --enable-static --disable-shared --disable-udev || exit 1; \

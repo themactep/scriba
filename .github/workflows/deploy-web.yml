@@ -1,0 +1,65 @@
+name: Deploy web UI
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'Makefile'
+      - 'src/**'
+      - 'web/**'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Pin the Emscripten release used by the deploy build. The root Makefile
+      # uses web/emsdk/upstream/emscripten/emcc directly, so installing there
+      # makes `make web-dist` use this toolchain instead of fetching "latest".
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git web/emsdk
+          cd web/emsdk
+          ./emsdk install 6.0.6
+          ./emsdk activate 6.0.6
+
+      # `make web-dist` builds the WASM module into web/public/wasm, installs
+      # the frontend dependencies, and runs `vite build` into web/dist.
+      - name: Build WASM + frontend
+        run: |
+          source web/emsdk/emsdk_env.sh
+          make web-dist
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-26.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0

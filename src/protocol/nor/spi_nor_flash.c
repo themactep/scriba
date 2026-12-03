@@ -718,8 +718,12 @@ int snor_read(unsigned char *buf, unsigned long from, unsigned long len) {
   while (remain_len > 0) {
     unsigned long chunk = remain_len;
 #ifdef __EMSCRIPTEN__
-    if (chunk > 4096)
-      chunk = 4096;
+    /* A USB programmer in the browser takes 4 KB at a time; a backpack over
+     * the network takes a request per read, so the fewer the better. */
+    unsigned long most =
+        programmer_type == PROGRAMMER_SERPROG ? SNOR_READ_CHUNK : 4096;
+    if (chunk > most)
+      chunk = most;
 #else
     if (chunk > SNOR_READ_CHUNK)
       chunk = SNOR_READ_CHUNK;

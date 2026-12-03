@@ -123,6 +123,18 @@ layout of a read or a loaded image, with where the data ends; blank
 partitions are dimmed. The CH347 clock selector and **Fast CS** appear once a
 CH347 is connected.
 
+**A thingino backpack over the network.** In **Settings** (the gear), choose
+*thingino backpack* and enter its address, e.g. `thingino-backpack-xxxx.local`
+or its IP; **Connect Backpack** then works like a USB programmer. A browser
+cannot open a TCP socket, so the page sends the serprog commands to the
+backpack's `POST /api/spi` (thingino-backpack 0.4.0 or later), one request each,
+and reads the answers from the response. The backpack serves it only to
+scriba's own page (and pages on the operator's own machine), lends the chip on
+the first request and gives it back a few seconds after the last. Chrome asks
+once to allow access to the local network: the page is HTTPS and the backpack
+plain HTTP on the LAN. As with `--host`: SPI NOR only, the camera off or
+parkable, and the backpack's own SPI clock.
+
 ### Build
 
 ```bash

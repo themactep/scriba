@@ -6,6 +6,13 @@ All notable changes to Scriba are documented in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Web version: a thingino backpack over the network. **Settings** chooses
+  between USB and a backpack's address; the page sends serprog to the
+  backpack's `POST /api/spi` (thingino-backpack 0.4.0+), which lends the chip
+  and gives it back. Reads are 64 KB per request; writes use `O_PROGRAM`.
+
 ## [1.0.0] - 2026-12-03
 
 First release of the HAL-based Scriba. Semantic versioning starts here.

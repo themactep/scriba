@@ -190,12 +190,13 @@ EMCC           = $(EMSDK_DIR)/upstream/emscripten/emcc
 WEB_BUILD_DIR  = $(WEB_DIR)/build
 WEB_OUT_DIR    = $(WEB_DIR)/public/wasm
 WEB_JS_LIB     = $(WEB_DIR)/src/libusb-webusb.js
+WEB_JS_LIB_SERPROG = $(WEB_DIR)/src/serprog-http.js
 WEB_ASYNCIFY_JSON = $(WEB_BUILD_DIR)/asyncify_imports.json
 
 WEB_CFLAGS  = -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-unused-variable -O2
 WEB_CFLAGS += -DGIT_COMMIT_DATE=\"web\" -DGIT_COMMIT_HASH=\"wasm\" -DSCRIBA_VERSION=\"$(VERSION)\"
 WEB_CFLAGS += -I$(WEB_DIR)/libusb-stub -I$(SRC_DIR) -I$(SRC_DIR)/core -I$(SRC_DIR)/hal
-WEB_CFLAGS += -I$(SRC_DIR)/hal/ch341a -I$(SRC_DIR)/hal/ch347 -I$(SRC_DIR)/hal/ezp2019 -I$(SRC_DIR)/hal/usb
+WEB_CFLAGS += -I$(SRC_DIR)/hal/ch341a -I$(SRC_DIR)/hal/ch347 -I$(SRC_DIR)/hal/ezp2019 -I$(SRC_DIR)/hal/usb -I$(SRC_DIR)/hal/serprog
 WEB_CFLAGS += -I$(SRC_DIR)/protocol/nor -I$(SRC_DIR)/protocol/nand -I$(SRC_DIR)/protocol/eeprom
 
 WEB_SRCS = $(SRC_DIR)/core/flash_layout.c \
@@ -211,11 +212,12 @@ WEB_SRCS = $(SRC_DIR)/core/flash_layout.c \
            $(SRC_DIR)/hal/ch341a/ch341a_spi.c \
            $(SRC_DIR)/hal/ch347/ch347_spi.c \
            $(SRC_DIR)/hal/ezp2019/ezp2019_spi.c \
+           $(SRC_DIR)/hal/serprog/serprog_spi.c \
            $(SRC_DIR)/core/scriba.c \
            $(SRC_DIR)/hal/usb/webusb.c \
            $(SRC_DIR)/timer.c
 
-WEB_EXPORTED_FUNCTIONS = _scriba_init,_scriba_init_programmer,_scriba_detect_chip,_scriba_get_flash_size,_scriba_get_chip_name,_scriba_get_programmer_type,_scriba_get_block_size,_scriba_read_flash,_scriba_write_flash,_scriba_erase_flash,_scriba_reinit,_scriba_set_spi_speed_khz,_scriba_set_options,_scriba_layout_json,_scriba_shutdown,_scriba_get_version,_malloc,_free
+WEB_EXPORTED_FUNCTIONS = _scriba_init,_scriba_init_programmer,_scriba_set_host,_scriba_detect_chip,_scriba_get_flash_size,_scriba_get_chip_name,_scriba_get_programmer_type,_scriba_get_block_size,_scriba_read_flash,_scriba_write_flash,_scriba_erase_flash,_scriba_reinit,_scriba_set_spi_speed_khz,_scriba_set_options,_scriba_layout_json,_scriba_shutdown,_scriba_get_version,_malloc,_free
 
 WEB_EXPORTED_RUNTIME = ccall,cwrap,UTF8ToString,stringToUTF8,HEAPU8,HEAPU32,FS
 
@@ -231,6 +233,7 @@ WEB_LDFLAGS += -s ASSERTIONS=1
 WEB_LDFLAGS += -s INITIAL_MEMORY=67108864
 WEB_LDFLAGS += -s STACK_SIZE=8388608
 WEB_LDFLAGS += --js-library $(WEB_JS_LIB)
+WEB_LDFLAGS += --js-library $(WEB_JS_LIB_SERPROG)
 
 WEB_OUT_JS  = $(WEB_OUT_DIR)/scriba.js
 WEB_OUT_WASM = $(WEB_OUT_DIR)/scriba.wasm
@@ -251,9 +254,9 @@ check-emsdk: $(EMCC)
 
 $(WEB_ASYNCIFY_JSON):
 	@mkdir -p $(WEB_BUILD_DIR)
-	@printf '["emscripten_sleep","libusb_get_device_list","libusb_open","libusb_open_device_with_vid_pid","libusb_set_configuration","libusb_claim_interface","libusb_release_interface","libusb_control_transfer","libusb_bulk_transfer","libusb_interrupt_transfer","libusb_reset_device","usb_clear_halt","usb_bulk_stream"]' > $@
+	@printf '["emscripten_sleep","libusb_get_device_list","libusb_open","libusb_open_device_with_vid_pid","libusb_set_configuration","libusb_claim_interface","libusb_release_interface","libusb_control_transfer","libusb_bulk_transfer","libusb_interrupt_transfer","libusb_reset_device","usb_clear_halt","usb_bulk_stream","serprog_http_exchange"]' > $@
 
-$(WEB_OUT_JS) $(WEB_OUT_WASM): $(WEB_SRCS) $(WEB_JS_LIB) $(WEB_ASYNCIFY_JSON) | check-emsdk
+$(WEB_OUT_JS) $(WEB_OUT_WASM): $(WEB_SRCS) $(WEB_JS_LIB) $(WEB_JS_LIB_SERPROG) $(WEB_ASYNCIFY_JSON) | check-emsdk
 	@echo "Building scriba WASM module..."
 	@mkdir -p $(WEB_OUT_DIR)
 	$(EMCC) $(WEB_CFLAGS) $(WEB_SRCS) $(WEB_LDFLAGS) -o $(WEB_OUT_JS)

@@ -22,7 +22,7 @@
 #include "ch341a_spi.h"
 #include "ch347_spi.h"
 #include "ezp2019_spi.h"
-#if !defined(__EMSCRIPTEN__) && !defined(SCRIBA_NO_SERPROG)
+#if !defined(SCRIBA_NO_SERPROG)
 #include "serprog_spi.h"
 #endif
 
@@ -164,7 +164,7 @@ static const struct spi_backend ch347_backend = {
     .reinit = ch347_spi_reinit,
 };
 
-#if !defined(__EMSCRIPTEN__) && !defined(SCRIBA_NO_SERPROG)
+#if !defined(SCRIBA_NO_SERPROG)
 static SPI_CONTROLLER_RTN_T serprog_write_one_byte(u8 data) {
   return (SPI_CONTROLLER_RTN_T)serprog_spi_send_command(1, 0, &data, NULL);
 }
@@ -216,7 +216,7 @@ void SPI_CONTROLLER_Init(PROGRAMMER_TYPE_T type) {
     active_backend = &ezp2019_backend;
   else if (type == PROGRAMMER_CH347)
     active_backend = &ch347_backend;
-#if !defined(__EMSCRIPTEN__) && !defined(SCRIBA_NO_SERPROG)
+#if !defined(SCRIBA_NO_SERPROG)
   else if (type == PROGRAMMER_SERPROG)
     active_backend = &serprog_backend;
 #endif

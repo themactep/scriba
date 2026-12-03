@@ -18,24 +18,34 @@
  * it, or parks the camera, then. A programmer that cannot answers NAK, and
  * the reason is in its own log or status page.
  *
+ * In the web build a browser cannot open a socket, so the commands go to the
+ * backpack's POST /api/spi instead, as the body of one request each, and the
+ * answer comes back as the response (serprog-http.js does the fetch). The
+ * backpack runs the handshake itself on its own serprog port and lends the
+ * chip for the requests that follow, so here there is none: connecting is a
+ * NOP, the commands are O_SPIOP and O_PROGRAM, and the chip goes back with
+ * ?release=1, or by itself a few seconds after the last request.
+ *
  * Protocol: flashrom's Documentation/serprog/serprog-protocol.rst.
  */
 #include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/uio.h>
+#ifndef __EMSCRIPTEN__
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
-#include <sys/uio.h>
 #include <unistd.h>
 #if !defined(MSG_NOSIGNAL)
 #include <signal.h>
+#endif
 #endif
 
 #include "serprog_spi.h"
@@ -76,7 +86,12 @@ extern int trace_enabled;
 #endif
 
 static char host[256];
+#ifdef __EMSCRIPTEN__
+/* The backpack's web server, whose port is HTTP's own unless one is given. */
+static char port[16] = "";
+#else
 static char port[16] = SERPROG_DEFAULT_PORT;
+#endif
 static int sock = -1;
 static unsigned char cmdmap[32];
 static unsigned long max_write, max_read;
@@ -110,8 +125,13 @@ int serprog_set_host(const char *spec) {
       len = strlen(spec);
     }
   }
+#ifdef __EMSCRIPTEN__
+  if (!len || len >= sizeof(host))
+    return -1;
+#else
   if (!len || len >= sizeof(host) || !port[0])
     return -1;
+#endif
   memcpy(host, at, len);
   host[len] = '\0';
   return 0;
@@ -121,6 +141,76 @@ int serprog_has_host(void) {
   return host[0] != '\0';
 }
 
+#ifdef __EMSCRIPTEN__
+/* serprog-http.js: POSTs `out` to `url`, puts the response in `in`; its length,
+ * or -1 with the reason in `err`. */
+extern int serprog_http_exchange(const char *url, const unsigned char *out,
+                                 int out_len, unsigned char *in, int in_cap,
+                                 char *err, int err_cap);
+
+/* The longest answer one request may carry: a 64 KB read and then some. */
+#define HTTP_ANSWER_MAX (1 << 20)
+
+static char url[300];
+static unsigned char *out_q, *in_buf;
+static size_t out_len, out_cap, in_len, in_pos;
+
+static void *out_buf(const void *p) {
+  return (void *)(uintptr_t)p;
+}
+
+static int exchange(const char *to) {
+  char err[256] = "";
+  int n;
+
+  if (!in_buf && !(in_buf = malloc(HTTP_ANSWER_MAX)))
+    return -1;
+  n = serprog_http_exchange(to, out_q, (int)out_len, in_buf, HTTP_ANSWER_MAX,
+                            err, sizeof(err));
+  out_len = 0;
+  in_pos = 0;
+  if (n < 0) {
+    in_len = 0;
+    fprintf(stderr, "serprog: %s\n", err);
+    return -1;
+  }
+  in_len = (size_t)n;
+  return 0;
+}
+
+/* What is sent waits for its answer to be asked for, then goes as a request. */
+static int send_all(struct iovec *iov, int count) {
+  for (; count > 0; iov++, count--) {
+    if (out_len + iov->iov_len > out_cap) {
+      size_t cap = out_cap ? out_cap : 4096;
+      unsigned char *grown;
+
+      while (cap < out_len + iov->iov_len)
+        cap *= 2;
+      if (!(grown = realloc(out_q, cap)))
+        return -1;
+      out_q = grown;
+      out_cap = cap;
+    }
+    memcpy(out_q + out_len, iov->iov_base, iov->iov_len);
+    out_len += iov->iov_len;
+  }
+  return 0;
+}
+
+static int recv_all(unsigned char *buf, size_t len) {
+  if (in_pos == in_len && (!out_len || exchange(url)))
+    return -1;
+  if (in_len - in_pos < len) {
+    fprintf(stderr, "serprog: the backpack's answer ended early\n");
+    in_pos = in_len;
+    return -1;
+  }
+  memcpy(buf, in_buf + in_pos, len);
+  in_pos += len;
+  return 0;
+}
+#else
 /* sendmsg() takes a non-const iov_base but only reads through it. */
 static void *out_buf(const void *p) {
   return (void *)(uintptr_t)p;
@@ -173,6 +263,8 @@ static int recv_all(unsigned char *buf, size_t len) {
   }
   return 0;
 }
+
+#endif
 
 static int supports(unsigned char cmd) {
   return (cmdmap[cmd / 8] >> (cmd % 8)) & 1;
@@ -239,11 +331,14 @@ static int spi_op(const unsigned char *wbuf, size_t wlen, unsigned char *rbuf,
   return rlen ? recv_all(rbuf, rlen) : 0;
 }
 
+#ifndef __EMSCRIPTEN__
 static unsigned long u24(const unsigned char *b) {
   unsigned long n = b[0] | (b[1] << 8) | ((unsigned long)b[2] << 16);
   return n ? n : 1ul << 24;
 }
+#endif
 
+#ifndef __EMSCRIPTEN__
 /* connect() with a deadline, so an unreachable --host does not hang for the
  * kernel's own minute-long default. */
 static int connect_with_timeout(const struct sockaddr *addr, socklen_t alen) {
@@ -332,7 +427,54 @@ static int synchronize(void) {
   fprintf(stderr, "serprog: no sync with the programmer\n");
   return -1;
 }
+#endif
 
+#ifdef __EMSCRIPTEN__
+int serprog_spi_shutdown(void) {
+  if (sock >= 0) {
+    /* The chip back now, not a few seconds after the last request. */
+    char release[sizeof(url) + 16];
+    unsigned char nop = S_CMD_NOP;
+    struct iovec iov = {.iov_base = &nop, .iov_len = 1};
+
+    snprintf(release, sizeof(release), "%s?release=1", url);
+    if (send_all(&iov, 1) == 0)
+      exchange(release);
+    sock = -1;
+  }
+  free(pending);
+  pending = NULL;
+  pending_len = pending_cap = 0;
+  selected = read_sent = 0;
+  out_len = in_len = in_pos = 0;
+  return 0;
+}
+
+int serprog_spi_init(void) {
+  int bracket;
+
+  if (!host[0])
+    return -1;
+  bracket = strchr(host, ':') != NULL;
+  snprintf(url, sizeof(url), "http://%s%s%s%s%s/api/spi", bracket ? "[" : "",
+           host, bracket ? "]" : "", port[0] ? ":" : "", port);
+  out_len = in_len = in_pos = 0;
+  sock = 1;
+  /* The first request lends the chip: an answer to the NOP means it is ours. */
+  if (command(S_CMD_NOP, NULL, 0, NULL, 0)) {
+    sock = -1;
+    return -1;
+  }
+  memset(cmdmap, 0, sizeof(cmdmap));
+  cmdmap[S_CMD_NOP / 8] |= 1 << (S_CMD_NOP % 8);
+  cmdmap[S_CMD_O_SPIOP / 8] |= 1 << (S_CMD_O_SPIOP % 8);
+  cmdmap[S_CMD_O_PROGRAM / 8] |= 1 << (S_CMD_O_PROGRAM % 8);
+  max_write = 1ul << 24;
+  max_read = HTTP_ANSWER_MAX - 16;
+  printf("serprog: thingino backpack at %s\n", host);
+  return 0;
+}
+#else
 int serprog_spi_shutdown(void) {
   if (sock >= 0) {
     unsigned char off = 0;
@@ -444,6 +586,7 @@ fail:
   serprog_spi_shutdown();
   return -1;
 }
+#endif
 
 int serprog_spi_reinit(void) {
   serprog_spi_shutdown();

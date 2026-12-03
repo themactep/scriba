@@ -36,6 +36,10 @@
 /* Lifecycle */
 int scriba_init(void);
 int scriba_init_programmer(int type);
+/* The serprog programmer's address, host[:port]: a thingino backpack.
+ * Natively serprog over TCP (port 8888); on the web, the backpack's
+ * POST /api/spi. 0 when it parses. */
+int scriba_set_host(const char *spec);
 int scriba_probe_available(int *types, const char **descriptions,
                            int max_types);
 void scriba_shutdown(void);

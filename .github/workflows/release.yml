@@ -1,0 +1,113 @@
+name: Release binaries
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and attach (e.g. v1.0.0)'
+        required: true
+        type: string
+      ref:
+        description: 'Source ref to build (default: the tag; use master to rebuild)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-22.04
+            make_args: STATIC_LIBUSB=yes
+          - name: windows-x86_64
+            os: windows-latest
+            make_args: CONFIG_STATIC=yes
+          - name: macos-x86_64
+            os: macos-15-intel
+            make_args: STATIC_LIBUSB=yes
+          - name: macos-arm64
+            os: macos-15
+            make_args: STATIC_LIBUSB=yes
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.inputs.ref || env.TAG }}
+          fetch-depth: 0
+
+      - name: Install build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl bzip2 pkg-config
+
+      - name: Set up MSYS2 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@f84a36b4009b96413f91c01441130855db9392e5 # v2.9.0
+        with:
+          msystem: MINGW64
+          update: false
+          install: base-devel mingw-w64-x86_64-toolchain curl tar bzip2 pkg-config
+
+      - name: Build (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: make ${{ matrix.make_args }}
+
+      # The Makefile builds a fully static .exe with CONFIG_STATIC=yes. Name
+      # the target explicitly so make, strip and the packaging agree on .exe.
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: make ${{ matrix.make_args }} TARGET_BIN=build/bin/scriba.exe
+
+      - name: Package (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          version="$(cat VERSION)"
+          mkdir -p pkg
+          cp build/bin/scriba pkg/scriba
+          cp LICENSE README.md pkg/
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            mkdir -p pkg/udev
+            cp res/40-persistent-*.rules pkg/udev/
+          fi
+          tar -czf "scriba-${version}-${{ matrix.name }}.tar.gz" -C pkg .
+          ls -l "scriba-${version}-${{ matrix.name }}.tar.gz"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          Compress-Archive -Path 'build/bin/scriba.exe','LICENSE','README.md' `
+            -DestinationPath "scriba-$version-${{ matrix.name }}.zip"
+          Get-Item "scriba-$version-${{ matrix.name }}.zip"
+
+      - name: Upload (Linux/macOS)
+        if: runner.os != 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(cat VERSION)"
+          gh release upload "$TAG" "scriba-${version}-${{ matrix.name }}.tar.gz" --clobber
+
+      - name: Upload (Windows)
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          gh release upload "$env:TAG" "scriba-$version-${{ matrix.name }}.zip" --clobber

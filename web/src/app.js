@@ -27,8 +27,17 @@ var hadFlashOp = false;
 
 /* The programmer: 'usb' (WebUSB) or 'backpack' (a thingino backpack over the
  * network, POST /api/spi). */
-var backend = localStorage.getItem('scriba_backend') === 'backpack' ? 'backpack' : 'usb';
-var backpackHost = localStorage.getItem('scriba_backpack_host') || '';
+/* Storage can be blocked, and throws then: the settings last for the visit. */
+function loadSetting(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function saveSetting(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* this visit only */ }
+}
+/* Without WebUSB (Chrome on Android, Firefox, Safari) only a backpack works. */
+var hasWebUsb = !!navigator.usb;
+var backend = loadSetting('scriba_backend') === 'backpack' || !hasWebUsb ? 'backpack' : 'usb';
+var backpackHost = loadSetting('scriba_backpack_host') || '';
 var PROGRAMMER_SERPROG = 4;  /* SCRIBA_PROGRAMMER_SERPROG */
 
 var BUSY_STATES = ['connecting', 'detecting', 'reading', 'writing', 'erasing'];
@@ -1084,22 +1093,32 @@ function toggleBackpackFields() {
 
 function openSettings() {
     document.getElementById('backend-' + backend).checked = true;
+    document.getElementById('backend-usb').disabled = !hasWebUsb;
     document.getElementById('backpack-host').value = backpackHost;
     toggleBackpackFields();
     document.getElementById('settings-overlay').classList.remove('d-none');
+    document.getElementById(backend === 'backpack' ? 'backpack-host' : 'backend-usb').focus();
 }
 
 function closeSettings() {
-    document.getElementById('settings-overlay').classList.add('d-none');
+    var overlay = document.getElementById('settings-overlay');
+    if (overlay.classList.contains('d-none')) return;
+    overlay.classList.add('d-none');
+    document.getElementById('btn-settings').focus();
+}
+
+/* "http://thingino-backpack.local/" and the like, as an address. */
+function cleanHost(text) {
+    return text.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
 }
 
 /* A change of programmer drops the one connected: the next Connect uses the new. */
 async function saveSettings() {
     var was = backend + ' ' + backpackHost;
     backend = document.getElementById('backend-backpack').checked ? 'backpack' : 'usb';
-    backpackHost = document.getElementById('backpack-host').value.trim();
-    localStorage.setItem('scriba_backend', backend);
-    localStorage.setItem('scriba_backpack_host', backpackHost);
+    backpackHost = cleanHost(document.getElementById('backpack-host').value);
+    saveSetting('scriba_backend', backend);
+    saveSetting('scriba_backpack_host', backpackHost);
     closeSettings();
     applyBackend();
     if (was === backend + ' ' + backpackHost) return;
@@ -1127,17 +1146,15 @@ Object.assign(window, {
 document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeSettings(); });
 
 (function() {
-    if (!navigator.usb) {
+    /* A backpack needs only fetch, so the page still runs: USB is what is missing. */
+    if (!hasWebUsb)
         document.getElementById('browser-warning').classList.remove('d-none');
-        document.querySelector('.flasher-card').classList.add('d-none');
-        return;
-    }
 
-    navigator.usb.addEventListener('connect', function(e) {
+    if (hasWebUsb) navigator.usb.addEventListener('connect', function(e) {
         console.log('USB device connected: VID=0x' + e.device.vendorId.toString(16) +
             ' PID=0x' + e.device.productId.toString(16));
     });
-    navigator.usb.addEventListener('disconnect', function(e) {
+    if (hasWebUsb) navigator.usb.addEventListener('disconnect', function(e) {
         console.log('USB device disconnected');
         wasmBusy = false;
         showCh347Controls(false);

@@ -105,6 +105,10 @@ int serprog_set_host(const char *spec) {
   const char *at = spec;
   size_t len;
 
+#ifdef __EMSCRIPTEN__
+  /* Back to HTTP's own port, unless this address gives one. */
+  port[0] = '\0';
+#endif
   if (*spec == '[') {
     const char *end = strchr(spec, ']');
     if (!end)
@@ -459,6 +463,8 @@ int serprog_spi_init(void) {
   snprintf(url, sizeof(url), "http://%s%s%s%s%s/api/spi", bracket ? "[" : "",
            host, bracket ? "]" : "", port[0] ? ":" : "", port);
   out_len = in_len = in_pos = 0;
+  pending_len = 0;
+  selected = read_sent = 0;
   sock = 1;
   /* The first request lends the chip: an answer to the NOP means it is ours. */
   if (command(S_CMD_NOP, NULL, 0, NULL, 0)) {

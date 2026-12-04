@@ -265,7 +265,7 @@ web: $(WEB_OUT_JS) $(WEB_OUT_WASM)
 .PHONY: web-dist
 web-dist: web
 	@echo "Installing npm dependencies..."
-	@cd $(WEB_DIR) && [ -d node_modules ] || npm install --silent
+	@cd $(WEB_DIR) && npm ci --silent
 	@echo "Building Vite frontend..."
 	@cd $(WEB_DIR) && npm run build
 	@echo "Web frontend built: $(WEB_DIR)/dist/"

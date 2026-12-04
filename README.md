@@ -131,14 +131,14 @@ make web          # builds web/public/wasm/scriba.js and scriba.wasm
 
 The first build initialises the `emsdk` submodule and installs Emscripten.
 
-**Prerequisites:** Node.js for the frontend; Emscripten is fetched by the
-build.
+**Prerequisites:** Node.js 20.19+ for the frontend (`nvm use` in `web/`);
+Emscripten is fetched by the build.
 
 ### Development
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev      # starts Vite dev server on http://localhost:5173
 ```
 

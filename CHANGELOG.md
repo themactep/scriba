@@ -6,12 +6,44 @@ All notable changes to Scriba are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
 ### Added
 
 - Web version: a thingino backpack over the network. **Settings** chooses
   between USB and a backpack's address; the page sends serprog to the
   backpack's `POST /api/spi` (thingino-backpack 0.4.0+), which lends the chip
   and gives it back. Reads are 64 KB per request; writes use `O_PROGRAM`.
+  Works in browsers without WebUSB (Chrome on Android, Firefox, Safari). The
+  backpack is plain HTTP, so Chrome asks once for local network access.
+
+### Changed
+
+- Web toolchain: Vite 8.4 (Rolldown and Lightning CSS), Bootstrap 5.3.9 and
+  Bootstrap Icons 1.13.2. The frontend build now requires Node.js 20.19+,
+  pinned by `web/.nvmrc` and `engines`.
+- `make web-dist` runs `npm ci` on every build, so a lockfile change always
+  takes effect, and an unsupported Node fails at install time.
+
+### Fixed
+
+- The web build's Asyncify import list is checked by content on every build;
+  a stale list can no longer silently leave a new import non-asyncified.
+- Backpack answers are read with a bound: an oversized response is refused
+  instead of being buffered.
+- Switching the programmer while connected marks the UI busy while the
+  backpack releases the chip.
+
+### Security
+
+- Updated web development dependencies with open advisories (vite, postcss,
+  source-map-js) reported by npm audit and Dependabot.
+
+### Known limitations
+
+- The backpack transport is HTTP only and SPI NOR only (as with `--host`).
+  The camera must be off or parkable, and the backpack's own SPI clock is
+  used.
 
 ## [1.0.0] - 2026-12-03
 

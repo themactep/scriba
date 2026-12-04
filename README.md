@@ -4,7 +4,7 @@ A command-line flash programming tool for IP camera chips. Scriba reads, writes,
 erases, and verifies SPI NOR, SPI NAND, and EEPROM memory using inexpensive USB
 programmers. Built for the [Thingino](https://github.com/themactep/thingino-firmware) firmware project.
 
-**Current version: 1.0.0** — see [CHANGELOG.md](CHANGELOG.md).
+**Current version: 1.1.0** — see [CHANGELOG.md](CHANGELOG.md).
 
 ## Quick Start
 

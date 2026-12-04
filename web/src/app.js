@@ -40,7 +40,7 @@ var backend = loadSetting('scriba_backend') === 'backpack' || !hasWebUsb ? 'back
 var backpackHost = loadSetting('scriba_backpack_host') || '';
 var PROGRAMMER_SERPROG = 4;  /* SCRIBA_PROGRAMMER_SERPROG */
 
-var BUSY_STATES = ['connecting', 'detecting', 'reading', 'writing', 'erasing'];
+var BUSY_STATES = ['connecting', 'detecting', 'disconnecting', 'reading', 'writing', 'erasing'];
 var FLASH_OP_STATES = ['reading', 'writing', 'erasing'];
 
 function isBusy() { return BUSY_STATES.indexOf(currentState) !== -1; }
@@ -354,6 +354,7 @@ function setState(state) {
         idle: ['Idle', 'secondary'],
         connecting: ['Connecting...', 'warning'],
         detecting: ['Detecting...', 'warning'],
+        disconnecting: ['Disconnecting...', 'warning'],
         reading: ['Reading...', 'warning'],
         writing: ['Writing...', 'warning'],
         erasing: ['Erasing...', 'warning'],
@@ -1124,7 +1125,9 @@ async function saveSettings() {
     if (was === backend + ' ' + backpackHost) return;
     log('Programmer: ' + (backend === 'backpack' ? 'thingino backpack at ' + (backpackHost || '(no address)') : 'USB'));
     if (currentState !== 'idle' && scribaReady) {
-        /* Through wasmCall: a backpack's shutdown is a request, which waits. */
+        /* Through wasmCall: a backpack's shutdown is a request, which waits.
+         * Busy while it does, so no operation starts against the old one. */
+        setState('disconnecting');
         try { await wasmCall('scriba_shutdown', null, [], []); } catch (e) { /* none connected */ }
     }
     document.getElementById('chip-info').classList.add('d-none');

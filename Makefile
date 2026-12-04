@@ -192,6 +192,7 @@ WEB_OUT_DIR    = $(WEB_DIR)/public/wasm
 WEB_JS_LIB     = $(WEB_DIR)/src/libusb-webusb.js
 WEB_JS_LIB_SERPROG = $(WEB_DIR)/src/serprog-http.js
 WEB_ASYNCIFY_JSON = $(WEB_BUILD_DIR)/asyncify_imports.json
+WEB_ASYNCIFY_LIST = ["emscripten_sleep","libusb_get_device_list","libusb_open","libusb_open_device_with_vid_pid","libusb_set_configuration","libusb_claim_interface","libusb_release_interface","libusb_control_transfer","libusb_bulk_transfer","libusb_interrupt_transfer","libusb_reset_device","usb_clear_halt","usb_bulk_stream","serprog_http_exchange"]
 
 WEB_CFLAGS  = -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-unused-variable -O2
 WEB_CFLAGS += -DGIT_COMMIT_DATE=\"web\" -DGIT_COMMIT_HASH=\"wasm\" -DSCRIBA_VERSION=\"$(VERSION)\"
@@ -252,11 +253,16 @@ $(EMCC): | $(EMSDK_DIR)
 check-emsdk: $(EMCC)
 	@:
 
-# Regenerated whenever the Makefile changes: an import missing from an old list
-# builds without error, but cannot suspend.
-$(WEB_ASYNCIFY_JSON): Makefile
+# Checked on every build and rewritten only when the list changes: an import
+# missing from an old list builds without error, but cannot suspend, and a
+# timestamp check misses a stale file that is newer than this Makefile.
+$(WEB_ASYNCIFY_JSON): FORCE
 	@mkdir -p $(WEB_BUILD_DIR)
-	@printf '["emscripten_sleep","libusb_get_device_list","libusb_open","libusb_open_device_with_vid_pid","libusb_set_configuration","libusb_claim_interface","libusb_release_interface","libusb_control_transfer","libusb_bulk_transfer","libusb_interrupt_transfer","libusb_reset_device","usb_clear_halt","usb_bulk_stream","serprog_http_exchange"]' > $@
+	@if [ "$$(cat $@ 2>/dev/null)" != '$(WEB_ASYNCIFY_LIST)' ]; then \
+		printf '%s' '$(WEB_ASYNCIFY_LIST)' > $@; fi
+
+.PHONY: FORCE
+FORCE:
 
 $(WEB_OUT_JS) $(WEB_OUT_WASM): $(WEB_SRCS) $(WEB_JS_LIB) $(WEB_JS_LIB_SERPROG) $(WEB_ASYNCIFY_JSON) | check-emsdk
 	@echo "Building scriba WASM module..."

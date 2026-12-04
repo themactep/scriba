@@ -50,8 +50,33 @@ mergeInto(LibraryManager.library, {
                     try { why = (await resp.json()).error || ''; } catch (e) { /* not JSON */ }
                     return fail('the backpack at ' + host + ' answered ' + resp.status + (why ? ': ' + why : ''));
                 }
+                var declared = resp.headers && resp.headers.get('content-length');
+                if (declared !== null && declared !== undefined &&
+                    parseInt(declared, 10) > in_cap)
+                    return fail('the backpack answered more than expected');
                 try {
-                    answer = new Uint8Array(await resp.arrayBuffer());
+                    if (resp.body && resp.body.getReader) {
+                        /* Read it bounded: never hold more than the caller's cap. */
+                        var reader = resp.body.getReader(), chunks = [], total = 0;
+                        for (;;) {
+                            var part = await reader.read();
+                            if (part.done) break;
+                            total += part.value.length;
+                            if (total > in_cap) {
+                                try { await reader.cancel(); } catch (e) { /* gone */ }
+                                return fail('the backpack answered more than expected');
+                            }
+                            chunks.push(part.value);
+                        }
+                        answer = new Uint8Array(total);
+                        var at = 0;
+                        for (var i = 0; i < chunks.length; i++) {
+                            answer.set(chunks[i], at);
+                            at += chunks[i].length;
+                        }
+                    } else {
+                        answer = new Uint8Array(await resp.arrayBuffer());
+                    }
                 } catch (e) {
                     if (abort.signal.aborted)
                         return fail('the backpack at ' + host + ' stopped answering for ' + seconds + ' s');

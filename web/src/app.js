@@ -25,6 +25,21 @@ var wasmBusy = false;
 var logEntries = [];
 var hadFlashOp = false;
 
+/* The programmer: 'usb' (WebUSB) or 'backpack' (a thingino backpack over the
+ * network, POST /api/spi). */
+/* Storage can be blocked, and throws then: the settings last for the visit. */
+function loadSetting(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function saveSetting(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* this visit only */ }
+}
+/* Without WebUSB (Chrome on Android, Firefox, Safari) only a backpack works. */
+var hasWebUsb = !!navigator.usb;
+var backend = loadSetting('scriba_backend') === 'backpack' || !hasWebUsb ? 'backpack' : 'usb';
+var backpackHost = loadSetting('scriba_backpack_host') || '';
+var PROGRAMMER_SERPROG = 4;  /* SCRIBA_PROGRAMMER_SERPROG */
+
 var BUSY_STATES = ['connecting', 'detecting', 'reading', 'writing', 'erasing'];
 var FLASH_OP_STATES = ['reading', 'writing', 'erasing'];
 
@@ -369,6 +384,7 @@ function setState(state) {
     }
 
     document.getElementById('btn-connect').disabled = busy;
+    document.getElementById('btn-settings').disabled = busy;
     document.getElementById('btn-read-id').disabled = busy;
     document.getElementById('btn-read').disabled = busy || state === 'idle';
     document.getElementById('btn-write').disabled = busy || state === 'idle';
@@ -380,7 +396,7 @@ function showChipInfo(name, size, programmer) {
     document.getElementById('chip-info').classList.remove('d-none');
     document.getElementById('info-chip').textContent = name || 'Unknown';
     document.getElementById('info-size').textContent = size ? formatSize(size) : 'Unknown';
-    var progNames = {0: 'CH341A', 1: 'EZP2019', 2: 'Auto', 3: 'CH347'};
+    var progNames = {0: 'CH341A', 1: 'EZP2019', 2: 'Auto', 3: 'CH347', 4: 'thingino backpack'};
     document.getElementById('info-programmer').textContent = progNames[programmer] || 'Unknown';
 }
 
@@ -510,6 +526,7 @@ async function connectDevice() {
         log('Module not ready', 'warn');
         return;
     }
+    if (backend === 'backpack') return connectBackpack();
 
     setState('connecting');
     log('Requesting USB device...');
@@ -552,7 +569,52 @@ async function connectDevice() {
 
         log('Programmer connected');
         showCh347Controls(Module.ccall('scriba_get_programmer_type', 'number', [], []) === 3);
+        await detectAfterConnect();
+    } catch (e) {
+        log('Connection error: ' + e.message, 'error');
+        console.error(e);
+        hideProgress();
+        setState('error');
+    }
+}
 
+/* A thingino backpack on the network: no device to pick, an address instead.
+ * The backpack lends the chip on the first request and takes it back a few
+ * seconds after the last, so there is nothing to hold open between operations. */
+async function connectBackpack() {
+    if (!backpackHost) {
+        log('Enter the backpack\'s address in Settings first.', 'warn');
+        openSettings();
+        return;
+    }
+    setState('connecting');
+    log('Connecting to the backpack at ' + backpackHost + '...');
+    try {
+        if (Module.ccall('scriba_set_host', 'number', ['string'], [backpackHost]) !== 0) {
+            log('Not an address: ' + backpackHost, 'error');
+            setState('error');
+            return;
+        }
+        var result = await wasmCall('scriba_init_programmer', 'number', ['number'], [PROGRAMMER_SERPROG]);
+        if (result !== 0) {
+            log('The backpack did not lend its flash chip (see above)', 'error');
+            setState('error');
+            return;
+        }
+        log('Backpack connected');
+        showCh347Controls(false);
+        await detectAfterConnect();
+    } catch (e) {
+        log('Connection error: ' + e.message, 'error');
+        console.error(e);
+        hideProgress();
+        setState('error');
+    }
+}
+
+/* After any programmer has connected: find the flash chip. */
+async function detectAfterConnect() {
+    try {
         setState('detecting');
         showProgress(50, 'Detecting flash chip...');
 
@@ -1006,31 +1068,99 @@ async function doErase() {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Settings: USB or a thingino backpack                               */
+/* ------------------------------------------------------------------ */
+
+/* The header badge, and the Connect button, follow the programmer chosen. */
+function applyBackend() {
+    var bp = backend === 'backpack';
+    var ind = document.getElementById('mode-indicator');
+    if (ind) ind.textContent = bp ? 'Backpack' : 'USB';
+    var btn = document.getElementById('btn-connect');
+    if (btn) btn.innerHTML = bp
+        ? '<i class="bi bi-hdd-network me-1"></i> Connect Backpack'
+        : '<i class="bi bi-usb-symbol me-1"></i> Connect Programmer';
+    var note = document.getElementById('connect-note');
+    if (note) note.textContent = bp
+        ? (backpackHost ? 'thingino backpack at ' + backpackHost : 'Set the backpack\'s address in Settings')
+        : 'WebUSB requires Chrome or Edge';
+}
+
+function toggleBackpackFields() {
+    var on = document.getElementById('backend-backpack').checked;
+    document.getElementById('backpack-fields').classList.toggle('d-none', !on);
+}
+
+function openSettings() {
+    document.getElementById('backend-' + backend).checked = true;
+    document.getElementById('backend-usb').disabled = !hasWebUsb;
+    document.getElementById('backpack-host').value = backpackHost;
+    toggleBackpackFields();
+    document.getElementById('settings-overlay').classList.remove('d-none');
+    document.getElementById(backend === 'backpack' ? 'backpack-host' : 'backend-usb').focus();
+}
+
+function closeSettings() {
+    var overlay = document.getElementById('settings-overlay');
+    if (overlay.classList.contains('d-none')) return;
+    overlay.classList.add('d-none');
+    document.getElementById('btn-settings').focus();
+}
+
+/* "http://thingino-backpack.local/" and the like, as an address. */
+function cleanHost(text) {
+    return text.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
+}
+
+/* A change of programmer drops the one connected: the next Connect uses the new. */
+async function saveSettings() {
+    var was = backend + ' ' + backpackHost;
+    backend = document.getElementById('backend-backpack').checked ? 'backpack' : 'usb';
+    backpackHost = cleanHost(document.getElementById('backpack-host').value);
+    saveSetting('scriba_backend', backend);
+    saveSetting('scriba_backpack_host', backpackHost);
+    closeSettings();
+    applyBackend();
+    if (was === backend + ' ' + backpackHost) return;
+    log('Programmer: ' + (backend === 'backpack' ? 'thingino backpack at ' + (backpackHost || '(no address)') : 'USB'));
+    if (currentState !== 'idle' && scribaReady) {
+        /* Through wasmCall: a backpack's shutdown is a request, which waits. */
+        try { await wasmCall('scriba_shutdown', null, [], []); } catch (e) { /* none connected */ }
+    }
+    document.getElementById('chip-info').classList.add('d-none');
+    document.getElementById('chip-disconnected').classList.remove('d-none');
+    showCh347Controls(false);
+    setState('idle');
+}
+
+/* ------------------------------------------------------------------ */
 /*  Init                                                               */
 /* ------------------------------------------------------------------ */
 
 Object.assign(window, {
     connectDevice, readChipId, selectFirmware, firmwareSelected,
-    doRead, doWrite, doErase, saveLog
+    doRead, doWrite, doErase, saveLog,
+    openSettings, closeSettings, saveSettings, toggleBackpackFields
 });
 
-(function() {
-    if (!navigator.usb) {
-        document.getElementById('browser-warning').classList.remove('d-none');
-        document.querySelector('.flasher-card').classList.add('d-none');
-        return;
-    }
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeSettings(); });
 
-    navigator.usb.addEventListener('connect', function(e) {
+(function() {
+    /* A backpack needs only fetch, so the page still runs: USB is what is missing. */
+    if (!hasWebUsb)
+        document.getElementById('browser-warning').classList.remove('d-none');
+
+    if (hasWebUsb) navigator.usb.addEventListener('connect', function(e) {
         console.log('USB device connected: VID=0x' + e.device.vendorId.toString(16) +
             ' PID=0x' + e.device.productId.toString(16));
     });
-    navigator.usb.addEventListener('disconnect', function(e) {
+    if (hasWebUsb) navigator.usb.addEventListener('disconnect', function(e) {
         console.log('USB device disconnected');
         wasmBusy = false;
         showCh347Controls(false);
     });
 
+    applyBackend();
     setState('idle');
     initModule();
 })();

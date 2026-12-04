@@ -4,7 +4,7 @@
 Thingino **scriba** — a SPI flash programmer tool for CH341A, CH347 (CH347T in
 mode 1, or CH347F), EZP2019/EZP2019+ and EZP2023 programmers, plus serprog
 programmers on the network (a thingino backpack). It runs as a native CLI and
-as a WebUSB/WASM page; the network programmer is native-only.
+as a WebUSB/WASM page; the page reaches a backpack over HTTP.
 
 ## Repository history
 The pre-HAL `master` (the old flat `src/` layout) is preserved as the annotated
@@ -45,11 +45,19 @@ rewrite; `feature/hal` points at the same history.
   shutdown gives it back. A backpack's `O_PROGRAM` (0x30) is offered through
   `SPI_CONTROLLER_Can_Program()` / `SPI_CONTROLLER_Program()`, and
   `snor_write()` hands it runs of non-blank pages up to 64 KB.
-- The network programmer is native-only: `src/hal/serprog/` is in the
-  native `SRCS`, not `WEB_SRCS`, and its references are `#ifndef
-  __EMSCRIPTEN__` guarded. It also uses POSIX sockets, so the Windows cross
-  build passes `NO_SERPROG=yes` (defines `SCRIBA_NO_SERPROG`, omits the
-  source). `--host` selects it; AUTO never probes the network.
+- The network programmer has two transports. Natively, POSIX sockets: the
+  full serprog handshake, then `S_PIN_STATE`. In the WASM build a browser has
+  no sockets, so `serprog_spi.c` queues what it sends and, at the first read
+  of an answer, POSTs it to the backpack's `/api/spi` through
+  `web/src/serprog-http.js` (`serprog_http_exchange`, an Asyncify import,
+  `fetch` with `targetAddressSpace: 'local'`); the response is the answer.
+  There the backpack runs the handshake on its own port and lends the chip,
+  so init is one NOP, the command map is NOP + `O_SPIOP` + `O_PROGRAM`, and
+  shutdown sends `?release=1`. The web build's default port is HTTP's own.
+  A backpack's reads are 64 KB per request in WASM (USB programmers keep
+  4 KB). The Windows cross build passes `NO_SERPROG=yes` (defines
+  `SCRIBA_NO_SERPROG`, omits the source). `--host` selects it, or the web
+  page's Settings; AUTO never probes the network.
 - Versioning is semantic. The top-level `VERSION` file is canonical; the
   Makefile injects `SCRIBA_VERSION` into the CLI and WASM. Bump `VERSION`,
   add a `CHANGELOG.md` entry, keep `web/package.json` in step, and tag

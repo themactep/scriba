@@ -84,6 +84,10 @@
                 <i class="bi bi-cpu me-1"></i><span class="d-none d-sm-inline"> Scriba Web SPI Flasher</span><span class="d-sm-none"> Scriba Flasher</span>
             </h2>
             <span id="status-badge" class="badge bg-secondary ms-auto">Idle</span>
+            <span id="mode-indicator" class="badge border border-info text-info"
+                data-bs-toggle="tooltip" title="The programmer: USB on this computer, or a thingino backpack on the network">USB</span>
+            <button id="btn-settings" class="btn btn-sm btn-outline-secondary py-0 px-1" onclick="openSettings()"
+                aria-label="Settings" data-bs-toggle="tooltip" title="Settings: the programmer to use"><i class="bi bi-gear" aria-hidden="true"></i></button>
         </div>
 
         <div id="op-warning" class="card-header bg-danger bg-opacity-10 text-danger text-center py-1 d-none" style="animation: pulse-warn 1.5s infinite;">
@@ -98,7 +102,7 @@
                     data-bs-toggle="tooltip" title="Connect a CH341A, CH347 or EZP2019 SPI programmer via WebUSB">
                     <i class="bi bi-usb-symbol me-1"></i> Connect Programmer
                 </button>
-                <span class="text-secondary ms-2 small">WebUSB requires Chrome or Edge</span>
+                <span id="connect-note" class="text-secondary ms-2 small">WebUSB requires Chrome or Edge</span>
             </div>
             <div id="chip-info" class="device-info d-none">
                 <div class="row g-2">
@@ -174,6 +178,38 @@
                     <div class="progress-bar bg-warning" id="progress-fill" role="progressbar" style="width: 0%"></div>
                 </div>
                 <small class="text-secondary" id="progress-label">Initializing...</small>
+            </div>
+        </div>
+
+        <!-- Settings: which programmer, and where a backpack is -->
+        <div id="settings-overlay" class="d-none" role="dialog" aria-modal="true" aria-labelledby="settings-title"
+            onclick="if (event.target === this) closeSettings()"
+            style="position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1050; display: flex; align-items: center; justify-content: center; padding: 1rem;">
+            <div class="card" style="width: 100%; max-width: 30rem;">
+                <div class="card-header d-flex align-items-center gap-2">
+                    <h2 class="card-title mb-0 fs-6" id="settings-title"><i class="bi bi-gear me-1"></i> Settings</h2>
+                </div>
+                <div class="card-body">
+                    <p class="small text-secondary mb-2">Programmer</p>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="backend" id="backend-usb" value="usb" onchange="toggleBackpackFields()">
+                        <label class="form-check-label" for="backend-usb"><strong>USB</strong> - a CH341A, CH347 or EZP2019 on this computer (WebUSB)</label>
+                    </div>
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="radio" name="backend" id="backend-backpack" value="backpack" onchange="toggleBackpackFields()">
+                        <label class="form-check-label" for="backend-backpack"><strong>thingino backpack</strong> - a clip on its flash pins, over the network</label>
+                    </div>
+                    <div id="backpack-fields" class="mt-2 ms-4 d-none">
+                        <input type="text" class="form-control form-control-sm" id="backpack-host"
+                            placeholder="thingino-backpack.local or 192.168.1.50" autocomplete="off" spellcheck="false">
+                        <div class="small text-secondary mt-1"><i class="bi bi-info-circle me-1"></i>Chrome asks once to allow access to your local network: allow it.
+                            The camera must be off, or parkable, as for flashrom; the backpack's page shows its clip settings.</div>
+                    </div>
+                </div>
+                <div class="card-footer d-flex justify-content-end gap-2">
+                    <button class="btn btn-outline-secondary btn-sm" onclick="closeSettings()">Cancel</button>
+                    <button class="btn btn-outline-primary btn-sm" onclick="saveSettings()">Save</button>
+                </div>
             </div>
         </div>
 
@@ -270,9 +306,10 @@
     <span id="version-number">v1.0.0</span> web-wasm
 </p>
 
-<div id="browser-warning" class="alert alert-danger flasher-card mt-3 text-center d-none">
+<div id="browser-warning" class="alert alert-warning flasher-card mt-3 text-center d-none">
     <i class="bi bi-exclamation-triangle me-1"></i>
-    WebUSB requires <strong>HTTPS</strong> (or localhost) and <strong>Chrome</strong> or <strong>Edge</strong>.
+    This browser has no WebUSB, so a USB programmer cannot work here: that needs <strong>HTTPS</strong> (or localhost) and <strong>Chrome</strong> or <strong>Edge</strong>.
+    A thingino backpack on the network still works: choose it in Settings.
 </div>
 
 <script src="./wasm/scriba.js"></script>

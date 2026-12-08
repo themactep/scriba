@@ -147,14 +147,16 @@ int usb_hal_ch341_transfer(struct usb_hal *hal, unsigned int writecnt,
     return -1;
 
   if (writecnt > CH341_PACKET_LENGTH && readcnt > 0) {
-    /* SPI stream. writearr starts with an all-zero packet, which only the
-     * native path sends; the stream packets follow, each answered with one
-     * short IN packet. Send them as one OUT transfer with reads in flight,
-     * as native does, instead of a WebUSB round trip per packet. */
-    return usb_bulk_stream(
-        hal->handle, WRITE_EP, writearr + CH341_PACKET_LENGTH,
-        writecnt - CH341_PACKET_LENGTH, READ_EP, readarr, readcnt,
-        CH341_PACKET_LENGTH - 1, CH341_STREAM_DEPTH, EM_USB_TIMEOUT);
+    /* SPI stream. writearr starts with the UIO packet that asserts CS
+     * (pluck_cs in ch341a_spi_send_command), which the CH341A answers with
+     * no IN data; the stream packets follow, each answered with one short IN
+     * packet. Send the whole buffer as one OUT transfer with reads in
+     * flight, as native does, instead of a WebUSB round trip per packet.
+     * Leaving out the first packet leaves CS deasserted after the previous
+     * command's cs_deassert(), and every read returns 0xFF. */
+    return usb_bulk_stream(hal->handle, WRITE_EP, writearr, writecnt, READ_EP,
+                           readarr, readcnt, CH341_PACKET_LENGTH - 1,
+                           CH341_STREAM_DEPTH, EM_USB_TIMEOUT);
   } else if (writecnt > 0 && readcnt > 0) {
     unsigned int off_out = CH341_PACKET_LENGTH;
     unsigned int off_in = 0;
@@ -199,12 +201,12 @@ int usb_hal_ch341_transfer(struct usb_hal *hal, unsigned int writecnt,
                             row_avail, &sent, EM_USB_TIMEOUT);
       if (ret)
         return -1;
-      unsigned int drain_n = row_avail > 1 ? row_avail - 1 : 0;
-      if (drain_n > 0) {
-        uint8_t drain_buf[CH341_PACKET_LENGTH];
-        int drained = 0;
-        hal_bulk_transfer(hal, READ_EP, drain_buf, drain_n, &drained, 100);
-      }
+      /* No read here. Only UIO and stream-config commands are sent
+       * write-only (enable_pins, cs_deassert, config_stream), and the
+       * CH341A answers them with no IN data; SPI commands always come with
+       * reads, through the stream path above. WebUSB cannot cancel a
+       * transferIn, so a drain read that times out stays posted and takes
+       * the next command's answer: RDID then reads 0xFF. */
       off_out += row_avail;
       rem_out -= row_avail;
     }

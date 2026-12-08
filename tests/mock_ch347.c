@@ -2,6 +2,7 @@
  * @file mock_ch347.c
  * @brief Host-side regression test for the CH347 SPI backend.
  *
+ * Copyright (C) 2025-2026 andylee77 <andylee77@users.noreply.github.com>
  * Copyright (C) 2025-2026 Paul Philippov <paul@themactep.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *

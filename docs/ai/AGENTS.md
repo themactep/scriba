@@ -130,6 +130,15 @@ takes the next packet. Add a case here when you touch `usb_hal_ch341_transfer`
 in `webusb.c`, the CH341A packet layout in `ch341a_spi.c`, or the transfer
 functions in `web/src/libusb-webusb.js`.
 
+`make test-mock` also builds `tests/mock_operations.c`: the real
+`src/core/operations.c` and `src/core/validation.c` with a fake in-memory chip
+behind the `scriba_*` dispatch. It guards the range and short-file checks the
+CLI and the web share: a range past the chip is refused before the backend,
+a short file writes only the bytes read, a file larger than the chip is
+refused, and `-W -a` without `-l` erases to the end and writes the file. Add a
+case here when you touch `op_read`/`op_write`/`op_erase`/`op_*_macro` or
+`validate_range`.
+
 ## Useful commands
 ```bash
 scriba -i                                   # identify

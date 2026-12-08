@@ -140,13 +140,21 @@ once to allow access to the local network: the page is HTTPS and the backpack
 plain HTTP on the LAN. As with `--host`: SPI NOR only, the camera off or
 parkable, and the backpack's own SPI clock.
 
+**The backpack link is plaintext and unauthenticated.** `--host` and the web
+backpack path speak the serprog protocol with no TLS and no authentication, so
+anyone who can reach the backpack can take the chip. Readback verification
+travels the same channel, so a malicious or faulty programmer can make a bad
+write verify as good. Run it on a trusted LAN, or add TLS/authentication on the
+backpack side when that is not acceptable.
+
 ### Build
 
 ```bash
 make web          # builds web/public/wasm/scriba.js and scriba.wasm
 ```
 
-The first build initialises the `emsdk` submodule and installs Emscripten.
+The first build clones `emsdk` and installs the pinned Emscripten release
+(`EMSDK_VERSION`, currently 6.0.6).
 
 **Prerequisites:** Node.js 20.19+ for the frontend (`nvm use` in `web/`);
 Emscripten is fetched by the build.
@@ -310,6 +318,13 @@ WebUSB's semantics (a timed-out IN request stays posted and takes the next
 packet) and an emulated CH341A. It checks that RDID, a multi-packet read
 and a page program work through the WebUSB transport, that CS is asserted
 for every command, and that no answer is lost to a stale IN request.
+
+It also runs `tests/mock_operations.c`: the real `src/core/operations.c` and
+`src/core/validation.c` against a fake in-memory chip behind the `scriba_*`
+dispatch. It checks that a range past the chip is refused before the backend
+is called, that a short file writes only the bytes read (never the
+uninitialized remainder), that a file larger than the chip is refused, and
+that `-W -a` without `-l` erases to the end and writes the file.
 
 ## Versioning
 

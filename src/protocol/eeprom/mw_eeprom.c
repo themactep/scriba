@@ -11,6 +11,7 @@
 #include "bitbang_microwire.h"
 #include "ch341a_gpio.h"
 #include "timer.h"
+#include "validation.h"
 
 extern struct gpio_cmd bb_func;
 extern char eepromname[12];
@@ -22,8 +23,7 @@ int mw_eeprom_read(unsigned char *buf, unsigned long from, unsigned long len) {
   if (len == 0)
     return -1;
 
-  if (mw_eepromsize <= 0 || from > (unsigned long)mw_eepromsize ||
-      len > (unsigned long)mw_eepromsize - from) {
+  if (validate_range(from, len, mw_eepromsize) < 0) {
     fprintf(stderr, "Read range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
             from, len, mw_eepromsize);
     return -1;
@@ -53,8 +53,7 @@ int mw_eeprom_erase(unsigned long offs, unsigned long len) {
   if (len == 0)
     return -1;
 
-  if (mw_eepromsize <= 0 || offs > (unsigned long)mw_eepromsize ||
-      len > (unsigned long)mw_eepromsize - offs) {
+  if (validate_range(offs, len, mw_eepromsize) < 0) {
     fprintf(stderr, "Erase range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
             offs, len, mw_eepromsize);
     return -1;
@@ -93,8 +92,7 @@ int mw_eeprom_write(unsigned char *buf, unsigned long to, unsigned long len) {
   if (len == 0)
     return -1;
 
-  if (mw_eepromsize <= 0 || to > (unsigned long)mw_eepromsize ||
-      len > (unsigned long)mw_eepromsize - to) {
+  if (validate_range(to, len, mw_eepromsize) < 0) {
     fprintf(stderr, "Write range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n", to,
             len, mw_eepromsize);
     return -1;

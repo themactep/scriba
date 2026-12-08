@@ -6,6 +6,7 @@
 #include "ch341a_i2c.h"
 #include "ch341a_spi.h"
 #include "timer.h"
+#include "validation.h"
 
 extern unsigned int bsize;
 struct EEPROM eeprom_info;
@@ -18,8 +19,7 @@ int i2c_eeprom_read(unsigned char *buf, unsigned long from, unsigned long len) {
   if (len == 0)
     return -1;
 
-  if (eepromsize <= 0 || from > (unsigned long)eepromsize ||
-      len > (unsigned long)eepromsize - from) {
+  if (validate_range(from, len, eepromsize) < 0) {
     fprintf(stderr, "Read range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
             from, len, eepromsize);
     return -1;
@@ -51,8 +51,7 @@ int i2c_eeprom_erase(unsigned long offs, unsigned long len) {
   if (len == 0)
     return -1;
 
-  if (eepromsize <= 0 || offs > (unsigned long)eepromsize ||
-      len > (unsigned long)eepromsize - offs) {
+  if (validate_range(offs, len, eepromsize) < 0) {
     fprintf(stderr, "Erase range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
             offs, len, eepromsize);
     return -1;
@@ -91,8 +90,7 @@ int i2c_eeprom_write(unsigned char *buf, unsigned long to, unsigned long len) {
   if (len == 0)
     return -1;
 
-  if (eepromsize <= 0 || to > (unsigned long)eepromsize ||
-      len > (unsigned long)eepromsize - to) {
+  if (validate_range(to, len, eepromsize) < 0) {
     fprintf(stderr, "Write range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n", to,
             len, eepromsize);
     return -1;

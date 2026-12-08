@@ -102,7 +102,11 @@ int op_read(const char *filepath, unsigned long addr, unsigned long len) {
     free(buf);
     return -1;
   }
-  fclose(fp);
+  if (fclose(fp) != 0) {
+    fprintf(stderr, "Error writing file [%s]\n", filepath);
+    free(buf);
+    return -1;
+  }
   printf("Status: OK\n");
   report_layout_after_read(addr, len, flash_size, buf);
   free(buf);
@@ -323,9 +327,13 @@ int op_write_macro(const char *filepath, unsigned long addr,
     snprintf(fail_path, sizeof(fail_path), "%s.verify_failed.bin", filepath);
     FILE *fail_fp = fopen(fail_path, "wb");
     if (fail_fp) {
-      fwrite(vfy, 1, len, fail_fp);
-      fclose(fail_fp);
-      fprintf(stderr, "Read-back data saved to %s\n", fail_path);
+      int werr = fwrite(vfy, 1, len, fail_fp) != len;
+      if (fclose(fail_fp) != 0)
+        werr = 1;
+      if (werr)
+        fprintf(stderr, "Could not save read-back data to %s\n", fail_path);
+      else
+        fprintf(stderr, "Read-back data saved to %s\n", fail_path);
     }
     free(vfy);
     free(buf);
@@ -421,7 +429,12 @@ int op_read_macro(const char *filepath, unsigned long addr, unsigned long len) {
     free(buf2);
     return -1;
   }
-  fclose(fp);
+  if (fclose(fp) != 0) {
+    fprintf(stderr, "Error writing file [%s]\n", filepath);
+    free(buf1);
+    free(buf2);
+    return -1;
+  }
   printf("Read Status: OK - Verified data saved to %s\n", filepath);
   report_layout_after_read(addr, len, flash_size, buf1);
 

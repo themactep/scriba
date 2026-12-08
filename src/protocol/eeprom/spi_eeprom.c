@@ -12,6 +12,7 @@
 #include "spi_controller.h"
 #include "spi_eeprom.h"
 #include "timer.h"
+#include "validation.h"
 
 extern unsigned int bsize;
 extern char eepromname[12];
@@ -236,8 +237,7 @@ int spi_eeprom_read(unsigned char *buf, unsigned long from, unsigned long len) {
   if (len == 0)
     return -1;
 
-  if (seepromsize <= 0 || from > (unsigned long)seepromsize ||
-      len > (unsigned long)seepromsize - from) {
+  if (validate_range(from, len, seepromsize) < 0) {
     fprintf(stderr, "Read range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
             from, len, seepromsize);
     return -1;
@@ -279,8 +279,7 @@ int spi_eeprom_erase(unsigned long offs, unsigned long len) {
   if (len == 0)
     return -1;
 
-  if (seepromsize <= 0 || offs > (unsigned long)seepromsize ||
-      len > (unsigned long)seepromsize - offs) {
+  if (validate_range(offs, len, seepromsize) < 0) {
     fprintf(stderr, "Erase range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
             offs, len, seepromsize);
     return -1;
@@ -342,8 +341,7 @@ int spi_eeprom_write(unsigned char *buf, unsigned long to, unsigned long len) {
   if (len == 0)
     return -1;
 
-  if (seepromsize <= 0 || to > (unsigned long)seepromsize ||
-      len > (unsigned long)seepromsize - to) {
+  if (validate_range(to, len, seepromsize) < 0) {
     fprintf(stderr, "Write range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n", to,
             len, seepromsize);
     return -1;

@@ -8,8 +8,7 @@ as a WebUSB/WASM page; the page reaches a backpack over HTTP.
 
 ## Repository history
 The pre-HAL `master` (the old flat `src/` layout) is preserved as the annotated
-tag `legacy-master` and the branch `master-archive`. `master` is the HAL
-rewrite; `feature/hal` points at the same history.
+tag `legacy-master`. `master` is the HAL rewrite.
 
 ## Layout
 - `src/core/` — shared library: lifecycle (`scriba.c`), flash dispatch
@@ -59,10 +58,12 @@ rewrite; `feature/hal` points at the same history.
   `SCRIBA_NO_SERPROG`, omits the source). `--host` selects it, or the web
   page's Settings; AUTO never probes the network.
 - Versioning is semantic. The top-level `VERSION` file is canonical; the
-  Makefile injects `SCRIBA_VERSION` into the CLI and WASM. Bump `VERSION`,
-  add a `CHANGELOG.md` entry, keep `web/package.json` in step, and tag
-  `vX.Y.Z`. Do not put the git date/hash in the version; those are build
-  metadata.
+  Makefile injects `SCRIBA_VERSION` into the CLI and WASM. Every push to
+  `master` bumps the patch number, syncs `web/package.json` and the lock file,
+  commits the bump, and rebuilds the web UI (`.github/workflows/bump-version.yml`).
+  A minor or major release is manual: set `VERSION` and `web/package.json`,
+  add a `CHANGELOG.md` entry, and tag the release commit `vX.Y.Z`. Do not put
+  the git date/hash in the version; those are build metadata.
 - Detection probes SPI NOR, then SPI NAND (`flash_cmd_init()` in
   `src/core/flashcmd_api.c`). `FLASH_PROTO_NOR`/`FLASH_PROTO_NAND` via
   `scriba_set_flash_proto()` pin one protocol; the CLI maps that to `--nor`

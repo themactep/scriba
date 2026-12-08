@@ -6,6 +6,45 @@ All notable changes to Scriba are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-08
+
+### Added
+
+- A host test for the core range and short-file logic in `make test-mock`
+  (`tests/mock_operations.c`), alongside the CH347 and WebUSB CH341A tests, and
+  a CI job that runs the build, `test.sh` and `make test-mock` on every pull
+  request.
+- The web flasher uses the Thingino dark theme: near-black surfaces, the
+  orange accent for primary actions, Montserrat for UI text and PT Mono for
+  logs.
+
+### Changed
+
+- The web flasher no longer opens a redundant "Operation in Progress" modal;
+  the Log card and the inline progress bar are the single source of progress,
+  and the write controls are disabled while an operation runs.
+- `-W FILE -a ADDR` without `-l` now erases to the end of the chip, matching
+  `-e` and `-R`; `-w`/`-W` program only the bytes actually read from the file.
+
+### Fixed
+
+- Validate the address/length range in the core, NOR and NAND layers, and
+  bound the EEPROM read/erase/write paths, so a bad `-a`/`-l` can no longer
+  read/write past the chip or overflow a stack buffer.
+- A short input file no longer programs uninitialized heap; empty and oversized
+  files are refused.
+- `-a`/`-l`/`-o`/`-s`/`-f` are parsed strictly (no sign, trailing garbage or
+  overflow), EEPROM ranges are validated after option parsing, and a bad option
+  exits non-zero.
+- The web flasher refuses firmware larger than the flash and fails the write
+  when verification cannot allocate, reads back short, or mismatches.
+- udev rules use `TAG+="uaccess"` instead of `MODE="0666"`, drop the stray
+  CH340 PID, and add the EZP2019+ and EZP2023 PIDs.
+- The libusb tarball is checked against a pinned SHA-256; the Emscripten
+  release is pinned; and a rebuild now happens on header/`VERSION` changes.
+- The layout parser's environment probing is bounded and over-long `mtdparts`
+  strings are skipped; `fclose()` is checked on saved read dumps.
+
 ## [1.2.0] - 2026-12-08
 
 ### Added

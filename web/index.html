@@ -8,89 +8,31 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="Scriba Web SPI Flasher: read, write and verify SPI NOR/NAND flash and EEPROM in the browser over WebUSB, or through a thingino backpack on the network.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=PT+Mono&display=swap" rel="stylesheet">
     <title>Scriba · Web SPI Flasher</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔌</text></svg>">
-    <style>
-        :root { --bs-font-sans-serif: system-ui, -apple-system, sans-serif; }
-        body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; background: #0d1117; }
-        .flasher-card { width: 100%; max-width: 720px; position: relative; }
-        .card-title { color: #58a6ff !important; }
-        #log {
-            height: 280px;
-            overflow-y: auto;
-            font-family: 'Courier New', monospace;
-            font-size: 0.78rem;
-            line-height: 1.4;
-            white-space: pre-wrap;
-            word-break: break-all;
-            background: #010409;
-            border: 1px solid #30363d;
-            border-radius: 6px;
-            padding: 0.6rem;
-        }
-        #log .info { color: #c9d1d9; }
-        #log .debug { color: #484f58; }
-        #log .warn { color: darkorange !important; }
-        #log .error { color: #f85149; }
-        #log .ts, #op-log .ts { color: #6e7681; }
-        /* Partitions */
-        .layout-table { --bs-table-bg: transparent; font-size: 0.8rem; margin-bottom: 0.25rem; }
-        .layout-table th { color: #8b949e; font-weight: 500; }
-        .layout-table td.range, .layout-table td.size {
-            font-family: 'Courier New', monospace;
-            white-space: nowrap;
-        }
-        .layout-table td.size { text-align: right; }
-        .layout-table td.name { color: #58a6ff; white-space: nowrap; }
-        .layout-table tr.dim td { color: #6e7681; }
-        .layout-meta { font-size: 0.8rem; color: #8b949e; }
-        .layout-note { font-size: 0.8rem; color: darkorange; }
-        .device-info { font-size: 0.9rem; }
-        .device-info .label { color: #8b949e; }
-        .device-info .value { color: #58a6ff !important; font-family: monospace; }
-        .progress { height: 6px; }
-        .file-info { font-size: 0.85rem; color: #8b949e; }
-        input[type="file"] { display: none; }
-        /* CH347 clock and Fast CS */
-        .ch347-controls { display: flex; align-items: center; gap: 0.5rem; }
-        .ch347-controls[hidden] { display: none !important; }
-        @keyframes pulse-warn {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-        @media (max-width: 576px) {
-            body { padding: 0.5rem !important; }
-            .card-header { padding: 0.6rem 0.75rem; }
-            .card-body { padding: 0.75rem; }
-            .card-footer { padding: 0.75rem; }
-            .card-header .card-title { font-size: 0.95rem !important; }
-            #chip-disconnected { text-align: center; }
-            #chip-disconnected .btn { width: 100%; }
-            #chip-disconnected .text-secondary { display: block; margin-top: 0.4rem; margin-left: 0 !important; }
-            #chip-info .row { flex-direction: column; gap: 0.15rem !important; }
-            .card-footer .d-flex { flex-direction: column; }
-            .card-footer .d-flex .btn { width: 100%; }
-            #log { height: 200px; font-size: 0.7rem; }
-        }
-    </style>
 </head>
 <body class="p-3">
 
-<div class="flasher-card">
+<main class="flasher-card">
     <!-- Header -->
     <div class="card mb-3">
         <div class="card-header d-flex align-items-center gap-2">
-            <h2 class="card-title mb-0 fs-5" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;">
+            <h2 class="card-title mb-0 fs-5 app-title">
                 <i class="bi bi-cpu me-1"></i><span class="d-none d-sm-inline"> Scriba Web SPI Flasher</span><span class="d-sm-none"> Scriba Flasher</span>
             </h2>
             <span id="status-badge" class="badge bg-secondary ms-auto">Idle</span>
-            <span id="mode-indicator" class="badge border border-info text-info"
+            <span id="mode-indicator" class="badge mode-badge"
                 data-bs-toggle="tooltip" title="The programmer: USB on this computer, or a thingino backpack on the network">USB</span>
             <button id="btn-settings" class="btn btn-sm btn-outline-secondary py-0 px-1" onclick="openSettings()"
                 aria-label="Settings" data-bs-toggle="tooltip" title="Settings: the programmer to use"><i class="bi bi-gear" aria-hidden="true"></i></button>
         </div>
 
-        <div id="op-warning" class="card-header bg-danger bg-opacity-10 text-danger text-center py-1 d-none" style="animation: pulse-warn 1.5s infinite;">
+        <div id="op-warning" class="card-header bg-danger bg-opacity-10 text-danger text-center py-1 d-none">
             <i class="bi bi-exclamation-triangle-fill me-1"></i>
             <small class="fw-600">Do not disconnect the programmer or navigate away during this operation</small>
         </div>
@@ -182,10 +124,9 @@
         </div>
 
         <!-- Settings: which programmer, and where a backpack is -->
-        <div id="settings-overlay" class="d-none" role="dialog" aria-modal="true" aria-labelledby="settings-title"
-            onclick="if (event.target === this) closeSettings()"
-            style="position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1050; display: flex; align-items: center; justify-content: center; padding: 1rem;">
-            <div class="card" style="width: 100%; max-width: 30rem;">
+        <div id="settings-overlay" class="overlay d-none" role="dialog" aria-modal="true" aria-labelledby="settings-title"
+            onclick="if (event.target === this) closeSettings()">
+            <div class="card settings-card">
                 <div class="card-header d-flex align-items-center gap-2">
                     <h2 class="card-title mb-0 fs-6" id="settings-title"><i class="bi bi-gear me-1"></i> Settings</h2>
                 </div>
@@ -213,48 +154,6 @@
             </div>
         </div>
 
-        <!-- Operation modal — blocks all interaction during flash ops -->
-        <div id="op-modal" class="d-none"
-             style="position: fixed; inset: 0; z-index: 1030;">
-            <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.55);"></div>
-            <div style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-                        width: min(92%, 640px); max-height: 85vh; display: flex; flex-direction: column;">
-                <div class="card" style="max-height: inherit;">
-                    <div class="card-header d-flex align-items-center gap-2">
-                        <h5 class="card-title mb-0 fs-6">
-                            <i class="bi bi-gear-wide-connected me-1"></i>Operation in Progress
-                        </h5>
-                        <span class="badge bg-warning ms-auto" id="op-status">Running</span>
-                    </div>
-                    <div class="card-body" style="flex: 1 1 auto; overflow: hidden; display: flex; flex-direction: column; gap: 0.6rem;">
-                        <div id="op-progress">
-                            <div class="progress" style="height: 8px;">
-                                <div class="progress-bar bg-warning progress-bar-striped progress-bar-animated"
-                                     id="op-progress-fill" style="width: 0%"></div>
-                            </div>
-                            <small class="text-secondary" id="op-progress-label">Starting...</small>
-                        </div>
-                        <div id="op-log" style="flex: 1 1 auto; overflow-y: auto; min-height: 120px; max-height: 45vh;
-                             font-family: 'Courier New', monospace; font-size: 0.78rem; line-height: 1.4;
-                             white-space: pre-wrap; word-break: break-all;
-                             background: #010409; border: 1px solid #30363d; border-radius: 6px; padding: 0.6rem;">
-                        </div>
-                        <div class="text-danger small text-center" style="animation: pulse-warn 1.5s infinite;">
-                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                            Do not close, refresh, or navigate away from this page
-                        </div>
-                    </div>
-                    <div class="card-footer d-flex flex-wrap align-items-center gap-2">
-                        <button class="btn btn-outline-secondary btn-sm" onclick="toggleEraseDebug()" id="op-btn-debug">
-                            <i class="bi bi-bug me-1"></i> Debug
-                        </button>
-                        <button class="btn btn-outline-secondary btn-sm" onclick="saveLog()" id="op-btn-save-log">
-                            <i class="bi bi-save me-1"></i> Save Log
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
 
     <!-- Partitions: the layout of the last flash read or loaded image -->
@@ -299,11 +198,11 @@
             <div id="log"></div>
         </div>
     </div>
-</div>
+</main>
 
 <p class="mt-2 small text-center" id="version-text">
-    <a href="https://github.com/themactep/scriba" target="_blank" class="text-secondary text-decoration-none">scriba</a>
-    <span id="version-number">v1.2.0</span> web-wasm
+    <a href="https://github.com/themactep/scriba" target="_blank" class="text-secondary">scriba</a>
+    <span id="version-number">v1.3.0</span> web-wasm
 </p>
 
 <div id="browser-warning" class="alert alert-warning flasher-card mt-3 text-center d-none">

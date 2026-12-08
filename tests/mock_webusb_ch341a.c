@@ -2,6 +2,7 @@
  * @file mock_webusb_ch341a.c
  * @brief Host-side regression test for the CH341A over the WebUSB transport.
  *
+ * Copyright (C) 2025-2026 Paul Philippov <paul@themactep.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Builds the real src/hal/usb/webusb.c and src/hal/ch341a/ch341a_spi.c the

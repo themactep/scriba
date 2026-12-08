@@ -107,7 +107,7 @@ make version              # print the semantic version
 make web                  # WASM -> web/public/wasm/scriba.{js,wasm}
 ./test.sh                 # CLI regression suite, no hardware needed
 SCRIBA_HW=1 SCRIBA_HW_PROG=ch341a ./test.sh   # + identify and a 4 KB read
-make test-mock            # CH347 backend host test (ASan/UBSan), no hardware
+make test-mock            # programmer host tests (ASan/UBSan), no hardware
 ```
 
 `make test-mock` builds `tests/mock_ch347.c` and runs it: the real
@@ -120,6 +120,15 @@ bytes, not `0xFF`), that a write-only command is transmitted, and that CS is
 released — across CS-flag, `--no-cs-flags`, and legacy firmware. Add a case
 here when you touch CS framing, the `0xC0`–`0xC4`/`0xCA` wire protocol, or the
 read-frame reassembly in `ch347_spi.c`.
+
+`make test-mock` also builds `tests/mock_webusb_ch341a.c`: the real
+`src/hal/usb/webusb.c` and `src/hal/ch341a/ch341a_spi.c` with `-D__EMSCRIPTEN__`
+and `web/libusb-stub`, against the libusb stub written in C with WebUSB's
+semantics and a CH341A emulated at the USB-packet level. WebUSB cannot cancel
+a `transferIn`, so the stub keeps a timed-out IN request posted, where it
+takes the next packet. Add a case here when you touch `usb_hal_ch341_transfer`
+in `webusb.c`, the CH341A packet layout in `ch341a_spi.c`, or the transfer
+functions in `web/src/libusb-webusb.js`.
 
 ## Useful commands
 ```bash

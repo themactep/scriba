@@ -26,5 +26,5 @@ jobs:
       - name: Regression tests (CLI)
         run: ./test.sh
 
-      - name: CH347 backend host test (ASan/UBSan)
+      - name: Programmer host tests (ASan/UBSan)
         run: make test-mock

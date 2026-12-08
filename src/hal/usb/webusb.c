@@ -7,8 +7,10 @@
  * the async ring-buffer optimization is not needed here.
  *
  * Static buffers (safe_wbuf, safe_rbuf) avoid malloc in WASM heap.
- * Write-only transfers must drain the CH341A's response bytes to prevent
- * the device from stalling its OUT endpoint.
+ * Write-only transfers (enable_pins, cs_deassert, config_stream) must not
+ * post an IN read: the CH341A answers them with no data, and WebUSB cannot
+ * cancel a posted transferIn, so a timed-out read would stay queued and
+ * consume the next command's reply.
  *
  * Copyright (C) 2025-2026 Josh at WLTechBlog <wltechblog@wanderlounge.net>
  * Copyright (C) 2025-2026 Paul Philippov <paul@themactep.com>

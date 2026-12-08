@@ -18,6 +18,13 @@ int i2c_eeprom_read(unsigned char *buf, unsigned long from, unsigned long len) {
   if (len == 0)
     return -1;
 
+  if (eepromsize <= 0 || from > (unsigned long)eepromsize ||
+      len > (unsigned long)eepromsize - from) {
+    fprintf(stderr, "Read range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
+            from, len, eepromsize);
+    return -1;
+  }
+
   timer_start();
   memset(ebuf, 0, sizeof(ebuf));
   pbuf = ebuf;
@@ -43,6 +50,13 @@ int i2c_eeprom_erase(unsigned long offs, unsigned long len) {
 
   if (len == 0)
     return -1;
+
+  if (eepromsize <= 0 || offs > (unsigned long)eepromsize ||
+      len > (unsigned long)eepromsize - offs) {
+    fprintf(stderr, "Erase range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
+            offs, len, eepromsize);
+    return -1;
+  }
 
   timer_start();
   memset(ebuf, 0xff, sizeof(ebuf));
@@ -76,6 +90,13 @@ int i2c_eeprom_write(unsigned char *buf, unsigned long to, unsigned long len) {
 
   if (len == 0)
     return -1;
+
+  if (eepromsize <= 0 || to > (unsigned long)eepromsize ||
+      len > (unsigned long)eepromsize - to) {
+    fprintf(stderr, "Write range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n", to,
+            len, eepromsize);
+    return -1;
+  }
 
   timer_start();
   memset(ebuf, 0xff, sizeof(ebuf));

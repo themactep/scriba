@@ -674,6 +674,14 @@ int snor_erase(unsigned long offs, unsigned long len) {
   if (len == 0)
     return -1;
 
+  if (offs > full_span || len > full_span - offs)
+    return -1;
+
+  /* SPI NOR ignores the low address bits; require a sector-aligned span so an
+   * erase cannot reach data before the requested start. */
+  if (offs % spi_chip_info->sector_size || len % spi_chip_info->sector_size)
+    return -1;
+
   if (!offs && len == full_span) {
     printf("Please Wait......");
     fflush(stdout);
@@ -707,6 +715,10 @@ int snor_erase(unsigned long offs, unsigned long len) {
 int snor_read(unsigned char *buf, unsigned long from, unsigned long len) {
   if (len == 0)
     return 0;
+
+  unsigned long full = spi_chip_info->sector_size * spi_chip_info->n_sectors;
+  if (from > full || len > full - from)
+    return -1;
 
   /* Wait till previous write/erase is done. */
   if (snor_wait_ready_retry_epe(1))
@@ -782,7 +794,8 @@ int snor_write(unsigned char *buf, unsigned long to, unsigned long len) {
   if (len == 0)
     return 0;
 
-  if (to + len > spi_chip_info->sector_size * spi_chip_info->n_sectors)
+  unsigned long full = spi_chip_info->sector_size * spi_chip_info->n_sectors;
+  if (to > full || len > full - to)
     return -1;
 
   /* Wait until finished previous write command. */

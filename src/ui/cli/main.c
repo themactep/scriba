@@ -103,7 +103,22 @@ static int print_file_layout(const char *path) {
   return 0;
 }
 
-static void usage(const char *program_name) {
+/* Strict non-negative integer parser: the whole string must be consumed,
+ * 0x/0X prefixes are honoured, and a sign or overflow is rejected. */
+static int parse_num(const char *s, long long *out) {
+  char *end = NULL;
+
+  if (!s || !*s || *s == '-')
+    return -1;
+  errno = 0;
+  long long v = strtoll(s, &end, 0);
+  if (errno || end == s || *end != '\0' || v < 0)
+    return -1;
+  *out = v;
+  return 0;
+}
+
+static void usage(const char *program_name, int status) {
   char use[2048];
   snprintf(
       use, sizeof(use),
@@ -156,7 +171,7 @@ static void usage(const char *program_name) {
       "  --version    Print version and exit\n",
       program_name, SERPROG_OPTIONS, SERPROG_SPEED);
   printf("%s", use);
-  exit(0);
+  exit(status);
 }
 
 static void cli_progress_cb(const char *op, unsigned long current,
@@ -324,28 +339,13 @@ int main(int argc, char *argv[]) {
       if ((eepromsize = parseEEPsize(optarg, &eeprom_info)) > 0) {
         memset(eepromname, 0, sizeof(eepromname));
         strncpy(eepromname, optarg, 10);
-        if (len > eepromsize) {
-          fprintf(stderr, "Error set size %lld, max size %d for EEPROM %s!\n",
-                  len, eepromsize, eepromname);
-          exit(1);
-        }
       } else if ((mw_eepromsize = deviceSize_3wire(optarg)) > 0) {
         memset(eepromname, 0, sizeof(eepromname));
         strncpy(eepromname, optarg, 10);
         org = 1;
-        if (len > mw_eepromsize) {
-          fprintf(stderr, "Error set size %lld, max size %d for EEPROM %s!\n",
-                  len, mw_eepromsize, eepromname);
-          exit(1);
-        }
       } else if ((seepromsize = parseSEEPsize(optarg, &seeprom_info)) > 0) {
         memset(eepromname, 0, sizeof(eepromname));
         strncpy(eepromname, optarg, 10);
-        if (len > seepromsize) {
-          fprintf(stderr, "Error set size %lld, max size %d for EEPROM %s!\n",
-                  len, seepromsize, eepromname);
-          exit(1);
-        }
       } else {
         fprintf(stderr, "Unknown EEPROM chip %s!\n", optarg);
         exit(1);
@@ -358,22 +358,28 @@ int main(int argc, char *argv[]) {
       }
       org = 0;
       break;
-    case 'f':
+    case 'f': {
+      long long v;
       if (mw_eepromsize <= 0) {
         fprintf(stderr, "-f option only for Microwire EEPROM chips!\n");
         exit(1);
       }
-      fix_addr_len =
-          strtoll(optarg, NULL, *optarg && *(optarg + 1) == 'x' ? 16 : 10);
-      if (fix_addr_len > 32) {
-        fprintf(stderr, "Address len is very big!\n");
+      if (parse_num(optarg, &v) < 0 || v > 32) {
+        fprintf(stderr, "Invalid address length: %s\n", optarg);
         exit(1);
       }
+      fix_addr_len = (int)v;
       break;
-    case 's':
-      spage_size =
-          strtoll(optarg, NULL, *optarg && *(optarg + 1) == 'x' ? 16 : 10);
+    }
+    case 's': {
+      long long v;
+      if (parse_num(optarg, &v) < 0 || v > INT_MAX) {
+        fprintf(stderr, "Invalid page size: %s\n", optarg);
+        exit(1);
+      }
+      spage_size = (int)v;
       break;
+    }
     case 'I':
       ECC_ignore = 1;
       break;
@@ -385,14 +391,25 @@ int main(int argc, char *argv[]) {
       _ondie_ecc_flag = 0;
       break;
     case 'l':
-      len = strtoll(optarg, NULL, *optarg && *(optarg + 1) == 'x' ? 16 : 10);
+      if (parse_num(optarg, &len) < 0) {
+        fprintf(stderr, "Invalid length: %s\n", optarg);
+        exit(1);
+      }
       break;
-    case 'o':
-      OOB_size =
-          strtoll(optarg, NULL, *optarg && *(optarg + 1) == 'x' ? 16 : 10);
+    case 'o': {
+      long long v;
+      if (parse_num(optarg, &v) < 0 || v > INT_MAX) {
+        fprintf(stderr, "Invalid OOB size: %s\n", optarg);
+        exit(1);
+      }
+      OOB_size = (int)v;
       break;
+    }
     case 'a':
-      addr = strtoll(optarg, NULL, *optarg && *(optarg + 1) == 'x' ? 16 : 10);
+      if (parse_num(optarg, &addr) < 0) {
+        fprintf(stderr, "Invalid address: %s\n", optarg);
+        exit(1);
+      }
       break;
     case 'v':
       vr = 1;
@@ -448,13 +465,29 @@ int main(int argc, char *argv[]) {
       title();
       exit(0);
     case 'h':
+      usage(argv[0], 0);
     default:
-      usage(argv[0]);
+      usage(argv[0], 1);
+    }
+  }
+
+  /* EEPROM sizes are known once -E is parsed; validate the range here so the
+   * result does not depend on argument order and the address is checked too. */
+  if (eepromsize > 0 || mw_eepromsize > 0 || seepromsize > 0) {
+    long esize = eepromsize > 0
+                     ? eepromsize
+                     : (mw_eepromsize > 0 ? mw_eepromsize : seepromsize);
+    if ((unsigned long long)addr > (unsigned long long)esize ||
+        (unsigned long long)len >
+            (unsigned long long)esize - (unsigned long long)addr) {
+      fprintf(stderr, "Range addr=0x%llX len=0x%llX exceeds EEPROM size %ld.\n",
+              addr, len, esize);
+      return 1;
     }
   }
 
   if (op == 0)
-    usage(argv[0]);
+    usage(argv[0], 1);
 
   if (op == 'x' || (ECC_ignore && !ECC_fcheck) ||
       (ECC_ignore && Skip_BAD_page) || (op == 'w' && ECC_ignore)) {

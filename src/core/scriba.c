@@ -32,6 +32,7 @@
 #include "spi_controller.h"
 #include "spi_nand_flash.h"
 #include "spi_nor_flash.h"
+#include "validation.h"
 #if !defined(SCRIBA_NO_SERPROG)
 #include "serprog_spi.h"
 #endif
@@ -292,6 +293,12 @@ int scriba_read_flash(unsigned char *buf, unsigned long offset,
                       unsigned long len) {
   if (!chip_detected || !prog.flash_read)
     return -1;
+  if (validate_range(offset, len, flash_size) < 0) {
+    fprintf(stderr,
+            "Read range 0x%08lX+0x%08lX is outside the chip (%ld bytes).\n",
+            offset, len, flash_size);
+    return -1;
+  }
   return prog.flash_read(buf, offset, len);
 }
 
@@ -299,12 +306,24 @@ int scriba_write_flash(const unsigned char *buf, unsigned long offset,
                        unsigned long len) {
   if (!chip_detected || !prog.flash_write)
     return -1;
+  if (validate_range(offset, len, flash_size) < 0) {
+    fprintf(stderr,
+            "Write range 0x%08lX+0x%08lX is outside the chip (%ld bytes).\n",
+            offset, len, flash_size);
+    return -1;
+  }
   return prog.flash_write((unsigned char *)buf, offset, len);
 }
 
 int scriba_erase_flash(unsigned long offset, unsigned long len) {
   if (!chip_detected || !prog.flash_erase)
     return -1;
+  if (validate_range(offset, len, flash_size) < 0) {
+    fprintf(stderr,
+            "Erase range 0x%08lX+0x%08lX is outside the chip (%ld bytes).\n",
+            offset, len, flash_size);
+    return -1;
+  }
   return prog.flash_erase(offset, len);
 }
 

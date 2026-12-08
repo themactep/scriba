@@ -1,12 +1,32 @@
+/*
+ * src/core/validation.c
+ * Range and block-alignment helpers shared by the CLI and the core.
+ *
+ * Copyright (C) 2025-2026 Paul Philippov <paul@themactep.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
 #include "validation.h"
 #include <stdio.h>
 
-int resolve_range(unsigned long addr, unsigned long *len, long flash_size) {
-  if (addr && !*len)
-    *len = flash_size - addr;
-  else if (!addr && !*len)
-    *len = flash_size;
+int validate_range(unsigned long addr, unsigned long len, long flash_size) {
+  if (flash_size <= 0)
+    return -1;
+  if (addr > (unsigned long)flash_size)
+    return -1;
+  if (len > (unsigned long)flash_size - addr)
+    return -1;
   return 0;
+}
+
+int resolve_range(unsigned long addr, unsigned long *len, long flash_size) {
+  if (!len || flash_size <= 0)
+    return -1;
+  if (addr > (unsigned long)flash_size)
+    return -1;
+  if (!*len)
+    *len = (unsigned long)flash_size - addr;
+  return validate_range(addr, *len, flash_size);
 }
 
 int validate_block_alignment(unsigned long len, unsigned int bsize) {

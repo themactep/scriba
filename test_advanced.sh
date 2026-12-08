@@ -5,12 +5,18 @@
 set -e
 set -o pipefail
 
+ROOT=$(cd "$(dirname "$0")" && pwd)
 TEST_DIR="/tmp/scriba_tests"
-BIN_DIR="/tmp/opencode/scriba"
+BIN_DIR="$ROOT/build/bin"
 
 # Create test directory
 mkdir -p "$TEST_DIR"
 cd "$TEST_DIR"
+
+if [ ! -x "$BIN_DIR/scriba" ]; then
+    echo "ERROR: $BIN_DIR/scriba not found; run 'make' first." >&2
+    exit 1
+fi
 
 echo "========================================"
 echo "  Scriba Advanced Optimization Tests"

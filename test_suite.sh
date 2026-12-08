@@ -5,8 +5,9 @@
 set -o pipefail
 
 # Global test configuration
+ROOT=$(cd "$(dirname "$0")" && pwd)
 TEST_DIR="/tmp/scriba_tests"
-BIN_DIR="/tmp/opencode/scriba/build/bin"
+BIN_DIR="$ROOT/build/bin"
 TEST_FILE_SIZE=1048576  # 1MB
 BLOCK_SIZE=4096
 

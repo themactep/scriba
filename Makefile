@@ -65,6 +65,7 @@ LIBUSB_VERSION := 1.0.30
 LIBUSB_BUNDLE := libusb-$(LIBUSB_VERSION).tar.bz2
 LIBUSB_TARBALL_URL := https://github.com/libusb/libusb/releases/download/v$(LIBUSB_VERSION)/$(LIBUSB_BUNDLE)
 LIBUSB_TARBALL := $(DL_DIR)/$(LIBUSB_BUNDLE)
+LIBUSB_SHA256 := fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
 LIBUSB_SRC_DIR := $(LOCAL_SRC_DIR)/libusb-$(LIBUSB_VERSION)
 LIBUSB_STATIC_ARCHIVE = $(LOCAL_INSTALL_PREFIX)/lib/libusb-1.0.a
 # Set to e.g. x86_64-w64-mingw32 to cross-compile libusb for Windows.
@@ -110,9 +111,12 @@ endif
 TEST_IMG ?= test_image.bin
 IMG_SIZE ?= 1M
 
+# Stamp so the binary is stripped only when it changes.
+STRIP_STAMP = $(BUILD_DIR)/.stripped
+
 .PHONY: all clean strip install web web-dist web-serve check-emsdk help test-img test-mock version
 
-all: $(TARGET) $(TARGET_BIN) strip
+all: $(TARGET) $(TARGET_BIN) $(STRIP_STAMP)
 	@echo "Build complete. Run 'make install' to install."
 
 version:
@@ -155,7 +159,9 @@ scriba-static: $(LIBUSB_STATIC_ARCHIVE)
 static:
 	CONFIG_STATIC=yes $(MAKE)
 
-$(TARGET_BIN): $(SRCS)
+HEADERS := $(shell find $(SRC_DIR) -name '*.h')
+
+$(TARGET_BIN): $(SRCS) $(HEADERS) VERSION
 	@echo "Building $(TARGET)..."
 	mkdir -p $(BUILD_DIR)
 	mkdir -p $(TARGET_DIR)
@@ -179,14 +185,27 @@ $(LIBUSB_SRC_DIR)/configure: $(LIBUSB_TARBALL)
 $(LIBUSB_TARBALL):
 	@echo "Checking for libusb tarball..."
 	[ -d $(DL_DIR) ] || mkdir -p $(DL_DIR)
-	[ -f $(LIBUSB_TARBALL) ] || curl -sL -o $(LIBUSB_TARBALL) "$(LIBUSB_TARBALL_URL)"
-	[ -f $(LIBUSB_TARBALL) ] || { echo "Failed to download libusb tarball"; exit 1; }
+	[ -f $(LIBUSB_TARBALL) ] || curl -fsSL -o $(LIBUSB_TARBALL) "$(LIBUSB_TARBALL_URL)" || { rm -f $(LIBUSB_TARBALL); echo "Failed to download libusb tarball"; exit 1; }
+	@if command -v sha256sum >/dev/null 2>&1; then \
+		hash=$$(sha256sum $(LIBUSB_TARBALL) | cut -d' ' -f1); \
+	elif command -v shasum >/dev/null 2>&1; then \
+		hash=$$(shasum -a 256 $(LIBUSB_TARBALL) | cut -d' ' -f1); \
+	else \
+		echo "No SHA-256 tool (sha256sum or shasum) found"; exit 1; \
+	fi; \
+	if [ "$$hash" != "$(LIBUSB_SHA256)" ]; then \
+		echo "libusb tarball checksum mismatch: $$hash"; \
+		rm -f $(LIBUSB_TARBALL); \
+		exit 1; \
+	fi
 
 #
 # Web / WASM build
 #
 WEB_DIR        = web
 EMSDK_DIR      = $(WEB_DIR)/emsdk
+# Pin the SDK so a local build matches .github/workflows/deploy-web.yml.
+EMSDK_VERSION ?= 6.0.6
 EMCC           = $(EMSDK_DIR)/upstream/emscripten/emcc
 WEB_BUILD_DIR  = $(WEB_DIR)/build
 WEB_OUT_DIR    = $(WEB_DIR)/public/wasm
@@ -247,8 +266,8 @@ $(EMSDK_DIR):
 
 $(EMCC): | $(EMSDK_DIR)
 	@echo "Emscripten SDK not yet installed. Running installer..."
-	cd $(EMSDK_DIR) && ./emsdk install latest
-	cd $(EMSDK_DIR) && ./emsdk activate latest
+	cd $(EMSDK_DIR) && ./emsdk install $(EMSDK_VERSION)
+	cd $(EMSDK_DIR) && ./emsdk activate $(EMSDK_VERSION)
 	@echo "Emscripten SDK installed: $(EMCC)"
 
 check-emsdk: $(EMCC)
@@ -294,10 +313,14 @@ web-serve: web-dist
 clean:
 	rm -rf $(BUILD_DIR) $(WEB_BUILD_DIR) $(WEB_OUT_DIR) $(WEB_DIR)/dist
 
+$(STRIP_STAMP): $(TARGET_BIN)
+	$(STRIP) $(TARGET_BIN)
+	@touch $@
+
 strip: $(TARGET_BIN)
 	$(STRIP) $(TARGET_BIN)
 
-install: $(TARGET_BIN) install-rules
+install: $(STRIP_STAMP) install-rules
 	$(INSTALL) -m 0755 -D $(TARGET_BIN) $(DESTDIR)$(BINDIR)/scriba
 	@echo "Install complete."
 
@@ -324,17 +347,25 @@ TEST_MOCK_WEBUSB_CFLAGS = -std=gnu11 -Wall -Wextra -g -O1 -fsanitize=address,und
 	-D__EMSCRIPTEN__ -I$(WEB_DIR)/libusb-stub -I$(SRC_DIR) -I$(SRC_DIR)/hal \
 	-I$(SRC_DIR)/hal/ch341a -I$(SRC_DIR)/hal/usb
 
+TEST_MOCK_CORE_BIN    = $(BUILD_DIR)/test-mock-core
+TEST_MOCK_CORE_SRCS   = tests/mock_operations.c $(SRC_DIR)/core/operations.c \
+	$(SRC_DIR)/core/validation.c
+TEST_MOCK_CORE_CFLAGS = -std=gnu11 -Wall -Wextra -g -O1 -fsanitize=address,undefined \
+	-I$(SRC_DIR) -I$(SRC_DIR)/core
+
 test-mock:
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(TEST_MOCK_CFLAGS) $(TEST_MOCK_SRCS) -o $(TEST_MOCK_BIN)
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 $(TEST_MOCK_BIN)
 	$(CC) $(TEST_MOCK_WEBUSB_CFLAGS) $(TEST_MOCK_WEBUSB_SRCS) -o $(TEST_MOCK_WEBUSB_BIN)
 	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 $(TEST_MOCK_WEBUSB_BIN)
+	$(CC) $(TEST_MOCK_CORE_CFLAGS) $(TEST_MOCK_CORE_SRCS) -o $(TEST_MOCK_CORE_BIN)
+	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 $(TEST_MOCK_CORE_BIN)
 
 install-rules:
-	$(INSTALL) -m 0664 -D res/40-persistent-ch341a.rules $(DESTDIR)/etc/udev/rules.d/40-persistent-ch341a.rules
-	$(INSTALL) -m 0664 -D res/40-persistent-ch347.rules $(DESTDIR)/etc/udev/rules.d/40-persistent-ch347.rules
-	$(INSTALL) -m 0664 -D res/40-persistent-ezp2019.rules $(DESTDIR)/etc/udev/rules.d/40-persistent-ezp2019.rules
+	$(INSTALL) -m 0644 -D res/40-persistent-ch341a.rules $(DESTDIR)/etc/udev/rules.d/40-persistent-ch341a.rules
+	$(INSTALL) -m 0644 -D res/40-persistent-ch347.rules $(DESTDIR)/etc/udev/rules.d/40-persistent-ch347.rules
+	$(INSTALL) -m 0644 -D res/40-persistent-ezp2019.rules $(DESTDIR)/etc/udev/rules.d/40-persistent-ezp2019.rules
 	@if [ -z "$(DESTDIR)" ]; then \
 		echo "Reloading udev rules..."; \
 		udevadm control --reload-rules 2>/dev/null || true; \

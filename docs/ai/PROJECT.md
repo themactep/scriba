@@ -8,10 +8,8 @@ Scriba - a universal programming firmware for NOR and NAND flash chips.
 - Keep business logic separate from user interface: src/ui/
 - Wire for multiple interfaces:
     src/ui/cli/
-    src/ui/gtk/
-    src/ui/tk/
-    src/ui/web/
-- Keep udev rules, icons, configs and supporting files in resources/ directory.
+    web/          (WebUSB / WASM frontend)
+- Keep udev rules, icons, configs and supporting files in res/ directory.
 - Keep documentation in docs/, download datasheets for each programmer and save
   in docs/, refer to them as the source of truth when writing programmer specific code.
 

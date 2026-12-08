@@ -128,6 +128,11 @@ static int looks_like_var(const unsigned char *p, unsigned long avail) {
   return i > 0 && i < avail && p[i] == '=';
 }
 
+/* Cap the total CRC32 work per layout analysis: a crafted image with a
+ * plausible variable at every scan step must not make env_at() quadratic. */
+#define ENV_CRC_BUDGET (64UL * 1024 * 1024)
+static unsigned long env_crc_budget;
+
 /* An environment at off: CRC32 (LE) over the rest of a power-of-two sized
  * block, after an extra flag byte for redundant environments. */
 static int env_at(const unsigned char *img, unsigned long len,
@@ -147,7 +152,11 @@ static int env_at(const unsigned char *img, unsigned long len,
 
       if (off + sz > len)
         break;
-      if (crc32_ieee(img + data, sz - 4 - red) != want)
+      unsigned long n = sz - 4 - red;
+      if (n > env_crc_budget)
+        return 0;
+      env_crc_budget -= n;
+      if (crc32_ieee(img + data, n) != want)
         continue;
       e->off = off;
       e->size = sz;
@@ -170,6 +179,7 @@ static int find_envs(const unsigned char *img, unsigned long len,
                      struct env_info *envs) {
   int n = 0;
 
+  env_crc_budget = ENV_CRC_BUDGET;
   for (unsigned long off = 0; off + SCAN_STEP <= len && n < MAX_ENVS;
        off += SCAN_STEP)
     if (env_at(img, len, off, &envs[n]))
@@ -328,6 +338,13 @@ static int find_mtdparts(const unsigned char *img, unsigned long len,
     struct mtd_spec m;
 
     copy_string(img, len, off, spec, sizeof(spec));
+    size_t got = strlen(spec);
+    if (got == sizeof(spec) - 1) {
+      /* Longer than MAX_SPEC: skip instead of parsing a truncated string. */
+      unsigned long end = off + (unsigned long)got;
+      if (end < len && img[end] > ' ' && img[end] < 0x7F)
+        continue;
+    }
     if (parse_mtdparts(spec, flash_size, &m) < 2)
       continue;
     const char *canon = strchr(spec, ':');

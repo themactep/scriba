@@ -56,38 +56,6 @@ long flash_cmd_init(struct flash_cmd *cmd, int proto) {
   return flen;
 }
 
-int flashcmd_verify(struct flash_cmd *cmd, const unsigned char *data,
-                    unsigned long addr, unsigned long len,
-                    unsigned long file_len __attribute__((unused))) {
-  int ret;
-  unsigned char *verify_buf = NULL;
-
-  if (!cmd || !cmd->flash_read || !data || !len)
-    return 0;
-
-  verify_buf = (unsigned char *)malloc(len);
-  if (!verify_buf) {
-    fprintf(stderr, "Malloc failed for verify buffer: len=%ld.\n", len);
-    return 0;
-  }
-
-  ret = cmd->flash_read(verify_buf, addr, len);
-  if (ret < 0) {
-    fprintf(stderr, "Verify Read Status: BAD(%d)\n", ret);
-    free(verify_buf);
-    return 0;
-  }
-
-  if (memcmp(verify_buf, data, len) != 0) {
-    fprintf(stderr, "Verify Status: BAD - Data mismatch\n");
-    free(verify_buf);
-    return 0;
-  }
-
-  free(verify_buf);
-  return 1;
-}
-
 void support_flash_list(void) {
   support_snand_list();
   printf("\n");

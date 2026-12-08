@@ -28,8 +28,5 @@ struct flash_cmd {
 
 long flash_cmd_init(struct flash_cmd *cmd, int proto);
 void support_flash_list(void);
-int flashcmd_verify(struct flash_cmd *cmd, const unsigned char *data,
-                    unsigned long addr, unsigned long len,
-                    unsigned long file_len);
 
 #endif /* __FLASHCMD_API_H__ */

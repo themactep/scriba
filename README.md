@@ -281,11 +281,30 @@ scriba -E 24c32 -w eeprom.bin
 make
 ./test.sh                                    # CLI tests, no hardware needed
 SCRIBA_HW=1 SCRIBA_HW_PROG=ch341a ./test.sh  # + identify and a 4 KB read
+make test-mock                               # programmer host tests (ASan/UBSan)
 ```
 
 The hardware pass is read-only: it identifies the chip and reads the first
 4 KB. Use `SCRIBA_HW_PROG` to pick the programmer when more than one is
 connected.
+
+`make test-mock` runs `tests/mock_ch347.c`: the real
+`src/hal/ch347/ch347_spi.c` driven against an in-process CH347 emulated at the
+USB-packet level, with a SPI flash behind it and the `usb_hal` seam faked. It
+needs no programmer or flash chip. It checks device detection, that RDID and
+data reads clock real bytes rather than `0xFF` (i.e. CS is asserted for a
+command the NOR layer does not frame), that a write-only command is actually
+transmitted, and that CS is released after every transaction — across CS-flag
+firmware, forced `--no-cs-flags`, and legacy firmware. The CLI suites in
+`test.sh` cannot see this transport/CS layer; `make test-mock` guards it.
+
+It also runs `tests/mock_webusb_ch341a.c`: the real `src/hal/usb/webusb.c`
+and `src/hal/ch341a/ch341a_spi.c`, built as the web version builds them,
+against the libusb stub of `web/src/libusb-webusb.js` written in C with
+WebUSB's semantics (a timed-out IN request stays posted and takes the next
+packet) and an emulated CH341A. It checks that RDID, a multi-packet read
+and a page program work through the WebUSB transport, that CS is asserted
+for every command, and that no answer is lost to a stale IN request.
 
 ## Versioning
 

@@ -32,7 +32,7 @@
         #log .debug { color: #484f58; }
         #log .warn { color: darkorange !important; }
         #log .error { color: #f85149; }
-        #log .ts, #op-log .ts { color: #6e7681; }
+        #log .ts { color: #6e7681; }
         /* Partitions */
         .layout-table { --bs-table-bg: transparent; font-size: 0.8rem; margin-bottom: 0.25rem; }
         .layout-table th { color: #8b949e; font-weight: 500; }
@@ -213,48 +213,6 @@
             </div>
         </div>
 
-        <!-- Operation modal — blocks all interaction during flash ops -->
-        <div id="op-modal" class="d-none"
-             style="position: fixed; inset: 0; z-index: 1030;">
-            <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.55);"></div>
-            <div style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-                        width: min(92%, 640px); max-height: 85vh; display: flex; flex-direction: column;">
-                <div class="card" style="max-height: inherit;">
-                    <div class="card-header d-flex align-items-center gap-2">
-                        <h5 class="card-title mb-0 fs-6">
-                            <i class="bi bi-gear-wide-connected me-1"></i>Operation in Progress
-                        </h5>
-                        <span class="badge bg-warning ms-auto" id="op-status">Running</span>
-                    </div>
-                    <div class="card-body" style="flex: 1 1 auto; overflow: hidden; display: flex; flex-direction: column; gap: 0.6rem;">
-                        <div id="op-progress">
-                            <div class="progress" style="height: 8px;">
-                                <div class="progress-bar bg-warning progress-bar-striped progress-bar-animated"
-                                     id="op-progress-fill" style="width: 0%"></div>
-                            </div>
-                            <small class="text-secondary" id="op-progress-label">Starting...</small>
-                        </div>
-                        <div id="op-log" style="flex: 1 1 auto; overflow-y: auto; min-height: 120px; max-height: 45vh;
-                             font-family: 'Courier New', monospace; font-size: 0.78rem; line-height: 1.4;
-                             white-space: pre-wrap; word-break: break-all;
-                             background: #010409; border: 1px solid #30363d; border-radius: 6px; padding: 0.6rem;">
-                        </div>
-                        <div class="text-danger small text-center" style="animation: pulse-warn 1.5s infinite;">
-                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                            Do not close, refresh, or navigate away from this page
-                        </div>
-                    </div>
-                    <div class="card-footer d-flex flex-wrap align-items-center gap-2">
-                        <button class="btn btn-outline-secondary btn-sm" onclick="toggleEraseDebug()" id="op-btn-debug">
-                            <i class="bi bi-bug me-1"></i> Debug
-                        </button>
-                        <button class="btn btn-outline-secondary btn-sm" onclick="saveLog()" id="op-btn-save-log">
-                            <i class="bi bi-save me-1"></i> Save Log
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
 
     <!-- Partitions: the layout of the last flash read or loaded image -->

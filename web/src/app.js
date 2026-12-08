@@ -89,7 +89,6 @@ function log(msg, level) {
     msg = String(msg).replace(/^\r+/, '');   /* C progress lines start with \r */
     logEntries.push({ time: new Date().toISOString(), level: level, msg: msg });
     appendToLog(document.getElementById('log'), msg, level);
-    appendToLog(document.getElementById('op-log'), msg, level);
 }
 
 function appendToLog(el, msg, level) {
@@ -111,7 +110,7 @@ function appendToLog(el, msg, level) {
 
 function toggleEraseDebug() {
     window.__eraseDebug = !window.__eraseDebug;
-    var els = ['btn-erase-debug', 'op-btn-debug'];
+    var els = ['btn-erase-debug'];
     for (var i = 0; i < els.length; i++) {
         var btn = document.getElementById(els[i]);
         if (!btn) continue;
@@ -169,25 +168,21 @@ function showProgress(percent, label) {
     var c = document.getElementById('progress');
     if (c) c.classList.remove('d-none');
     setProgress('progress', percent, label);
-    setProgress('op-progress', percent, label);
-    var opFill = document.getElementById('op-progress-fill');
-    if (opFill && percent === 100) {
-        opFill.classList.remove('progress-bar-animated');
-        opFill.classList.add('bg-success');
+    var fill = document.getElementById('progress-fill');
+    if (fill) {
+        fill.classList.toggle('bg-success', percent === 100);
+        fill.classList.toggle('bg-warning', percent !== 100);
     }
 }
 
 function hideProgress() {
     var c = document.getElementById('progress');
     if (c) c.classList.add('d-none');
-    var opEl = document.getElementById('op-progress');
-    if (opEl) {
-        var fill = document.getElementById('op-progress-fill');
-        if (fill) {
-            fill.style.width = '0%';
-            fill.classList.add('progress-bar-animated');
-            fill.classList.remove('bg-success');
-        }
+    var fill = document.getElementById('progress-fill');
+    if (fill) {
+        fill.style.width = '0%';
+        fill.classList.remove('bg-success');
+        fill.classList.add('bg-warning');
     }
 }
 
@@ -372,10 +367,6 @@ function setState(state) {
     if (busy) warn.classList.remove('d-none');
     else warn.classList.add('d-none');
 
-    var modal = document.getElementById('op-modal');
-    if (flashOp) modal.classList.remove('d-none');
-    else modal.classList.add('d-none');
-
     var saveBtn = document.getElementById('btn-save-log');
     if (state === 'idle') {
         hadFlashOp = false;
@@ -390,6 +381,10 @@ function setState(state) {
     document.getElementById('btn-read').disabled = busy || state === 'idle';
     document.getElementById('btn-write').disabled = busy || state === 'idle';
     document.getElementById('btn-erase').disabled = busy || state === 'idle';
+    var startBtn = document.getElementById('btn-start-write');
+    if (startBtn) startBtn.disabled = busy;
+    var fileInput = document.getElementById('firmware-file');
+    if (fileInput) fileInput.disabled = busy;
 }
 
 function showChipInfo(name, size, programmer) {

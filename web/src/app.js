@@ -837,6 +837,18 @@ function firmwareSelected(input) {
     if (!input.files || !input.files[0]) return;
 
     var file = input.files[0];
+
+    if (flashSize > 0 && file.size > flashSize) {
+        firmwareData = null;
+        firmwareFileName = '';
+        document.getElementById('file-info').textContent = '';
+        document.getElementById('btn-start-write').classList.add('d-none');
+        input.value = '';
+        log('Firmware (' + formatSize(file.size) + ') is larger than flash (' +
+            formatSize(flashSize) + '); refusing.', 'error');
+        return;
+    }
+
     firmwareFileName = file.name;
 
     var reader = new FileReader();
@@ -849,12 +861,11 @@ function firmwareSelected(input) {
         var extent = logImageExtent('Image', firmwareData);
         showLayout(firmwareFileName, 0, firmwareData.length, firmwareData, extent);
 
-        if (firmwareData.length > flashSize) {
-            log('Warning: firmware (' + formatSize(firmwareData.length) +
-                ') is larger than flash (' + formatSize(flashSize) + ')', 'warn');
-        }
-
         document.getElementById('btn-start-write').classList.remove('d-none');
+    };
+    reader.onerror = function() {
+        firmwareData = null;
+        log('Failed to read ' + firmwareFileName, 'error');
     };
     reader.readAsArrayBuffer(file);
 }
@@ -862,6 +873,21 @@ function firmwareSelected(input) {
 async function doWrite() {
     if (!scribaReady || !firmwareData) {
         log('No firmware file selected', 'warn');
+        return;
+    }
+
+    if (flashSize <= 0) {
+        log('Flash size is unknown; detect a chip first.', 'error');
+        return;
+    }
+    if (!firmwareData.length) {
+        log('Firmware file is empty.', 'error');
+        return;
+    }
+    if (firmwareData.length > flashSize) {
+        log('Firmware (' + formatSize(firmwareData.length) +
+            ') is larger than flash (' + formatSize(flashSize) +
+            '); refusing to write.', 'error');
         return;
     }
 
@@ -938,42 +964,52 @@ async function doWrite() {
         log('Verifying write...');
 
         var verifyBuf = Module._malloc(writeLen);
-        if (verifyBuf) {
-            var verifyOk = true;
-            var verifyChunk = 65536;
-            var verifyOffset = 0;
-            var verifyProgress = progressLogger('Verified', writeLen);
+        if (!verifyBuf) {
+            log('Failed to allocate the verify buffer; aborting.', 'error');
+            hideProgress();
+            setState('error');
+            return;
+        }
 
-            while (verifyOffset < writeLen) {
-                var len = Math.min(verifyChunk, writeLen - verifyOffset);
-                var pct = 85 + Math.round((verifyOffset / writeLen) * 14);
-                showProgress(pct, 'Verifying... ' + Math.round((verifyOffset / writeLen) * 100) + '%');
+        var verifyOk = true;
+        var verifyChunk = 65536;
+        var verifyOffset = 0;
+        var verifyProgress = progressLogger('Verified', writeLen);
 
-                var readResult = await wasmCall('scriba_read_flash', 'number',
-                    ['number', 'number', 'number'],
-                    [verifyBuf + verifyOffset, verifyOffset, len]);
+        while (verifyOffset < writeLen && verifyOk) {
+            var len = Math.min(verifyChunk, writeLen - verifyOffset);
+            var pct = 85 + Math.round((verifyOffset / writeLen) * 14);
+            showProgress(pct, 'Verifying... ' + Math.round((verifyOffset / writeLen) * 100) + '%');
 
-                if (readResult >= 0) {
-                    for (var i = 0; i < len; i++) {
-                        if (Module.HEAPU8[verifyBuf + verifyOffset + i] !== firmwareData[verifyOffset + i]) {
-                            verifyOk = false;
-                            log('Verify mismatch at offset 0x' + (verifyOffset + i).toString(16), 'error');
-                            break;
-                        }
-                    }
-                    if (!verifyOk) break;
-                } else {
-                    log('Verify read failed, skipping verification', 'warn');
+            var readResult = await wasmCall('scriba_read_flash', 'number',
+                ['number', 'number', 'number'],
+                [verifyBuf + verifyOffset, verifyOffset, len]);
+
+            if (readResult < 0) {
+                log('Verify read failed at offset 0x' + verifyOffset.toString(16), 'error');
+                verifyOk = false;
+                break;
+            }
+            for (var i = 0; i < len; i++) {
+                if (Module.HEAPU8[verifyBuf + verifyOffset + i] !== firmwareData[verifyOffset + i]) {
                     verifyOk = false;
+                    log('Verify mismatch at offset 0x' + (verifyOffset + i).toString(16), 'error');
                     break;
                 }
-                verifyOffset += len;
-                verifyProgress(verifyOffset);
             }
-
-            Module._free(verifyBuf);
-            if (verifyOk) log('Verify: OK - data matches');
+            verifyOffset += len;
+            verifyProgress(verifyOffset);
         }
+
+        Module._free(verifyBuf);
+
+        if (!verifyOk) {
+            log('Verification failed; the flash does not match the image.', 'error');
+            hideProgress();
+            setState('error');
+            return;
+        }
+        log('Verify: OK - data matches');
 
         showProgress(100, 'Write complete');
         log('Firmware written successfully!');

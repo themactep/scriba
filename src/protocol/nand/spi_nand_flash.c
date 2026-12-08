@@ -1587,6 +1587,11 @@ int nandflash_read(unsigned long from, unsigned long len, unsigned long *retlen,
 
   ptr_dev_info_t = _SPI_NAND_GET_DEVICE_INFO_PTR;
 
+  /* The NAND core takes u32 addresses and lengths; refuse a range that would
+   * not survive the narrowing. */
+  if (from > 0xFFFFFFFFUL || len > 0xFFFFFFFFUL || len > 0xFFFFFFFFUL - from)
+    return -1;
+
   timer_start();
   if (SPI_NAND_Flash_Read_NByte(from, len, (u32 *)retlen, buf,
                                 ptr_dev_info_t->read_mode,
@@ -1599,6 +1604,9 @@ int nandflash_read(unsigned long from, unsigned long len, unsigned long *retlen,
 }
 
 int nandflash_erase(unsigned long offset, unsigned long len) {
+  if (offset > 0xFFFFFFFFUL || len > 0xFFFFFFFFUL ||
+      len > 0xFFFFFFFFUL - offset)
+    return -1;
   timer_start();
   if (SPI_NAND_Flash_Erase(offset, len) == SPI_NAND_FLASH_RTN_NO_ERROR) {
     timer_end();
@@ -1613,6 +1621,9 @@ int nandflash_write(unsigned long to, unsigned long len, unsigned long *retlen,
   struct SPI_NAND_FLASH_INFO_T *ptr_dev_info_t;
 
   ptr_dev_info_t = _SPI_NAND_GET_DEVICE_INFO_PTR;
+
+  if (to > 0xFFFFFFFFUL || len > 0xFFFFFFFFUL || len > 0xFFFFFFFFUL - to)
+    return -1;
 
   timer_start();
   if (SPI_NAND_Flash_Write_Nbyte(to, len, (u32 *)retlen, buf,

@@ -236,6 +236,13 @@ int spi_eeprom_read(unsigned char *buf, unsigned long from, unsigned long len) {
   if (len == 0)
     return -1;
 
+  if (seepromsize <= 0 || from > (unsigned long)seepromsize ||
+      len > (unsigned long)seepromsize - from) {
+    fprintf(stderr, "Read range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
+            from, len, seepromsize);
+    return -1;
+  }
+
   timer_start();
   memset(ebuf, 0, sizeof(ebuf));
   pbuf = ebuf;
@@ -271,6 +278,13 @@ int spi_eeprom_erase(unsigned long offs, unsigned long len) {
 
   if (len == 0)
     return -1;
+
+  if (seepromsize <= 0 || offs > (unsigned long)seepromsize ||
+      len > (unsigned long)seepromsize - offs) {
+    fprintf(stderr, "Erase range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n",
+            offs, len, seepromsize);
+    return -1;
+  }
 
   timer_start();
   memset(ebuf, 0xff, sizeof(ebuf));
@@ -327,6 +341,13 @@ int spi_eeprom_write(unsigned char *buf, unsigned long to, unsigned long len) {
 
   if (len == 0)
     return -1;
+
+  if (seepromsize <= 0 || to > (unsigned long)seepromsize ||
+      len > (unsigned long)seepromsize - to) {
+    fprintf(stderr, "Write range 0x%08lX+0x%08lX exceeds EEPROM size %d.\n", to,
+            len, seepromsize);
+    return -1;
+  }
 
   timer_start();
   memset(ebuf, 0xff, sizeof(ebuf));

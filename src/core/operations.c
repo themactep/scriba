@@ -1,3 +1,11 @@
+/*
+ * src/core/operations.c
+ * Read, write, erase and verify operations shared by the CLI and the web.
+ *
+ * Copyright (C) 2025-2026 Paul Philippov <paul@themactep.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
 #include "operations.h"
 #include "flash_layout.h"
 #include "scriba.h"
@@ -5,6 +13,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Current file size without disturbing the read position. */
+static long long file_size(FILE *fp) {
+  if (fseek(fp, 0, SEEK_END) != 0)
+    return -1;
+  long long n = ftell(fp);
+  if (n < 0)
+    return -1;
+  rewind(fp);
+  return n;
+}
 
 /* The layout scanner is for raw NOR images. NAND dumps interleave OOB bytes,
  * and a partial read has no full picture, so only a whole-chip NOR read is
@@ -22,11 +41,14 @@ static void report_layout_after_read(unsigned long addr, unsigned long len,
 int op_erase(unsigned long addr, unsigned long len) {
   long flash_size = scriba_get_flash_size();
 
-  if (addr && !len)
-    len = flash_size - addr;
-  else if (!addr && !len) {
-    len = flash_size;
+  if (!addr && !len)
     printf("Set full erase chip!\n");
+
+  if (resolve_range(addr, &len, flash_size) < 0) {
+    fprintf(stderr,
+            "Erase range 0x%08lX+0x%08lX is outside the chip (%ld bytes).\n",
+            addr, len, flash_size);
+    return -1;
   }
 
   if (validate_block_alignment(len, scriba_get_block_size()) < 0)
@@ -46,7 +68,12 @@ int op_read(const char *filepath, unsigned long addr, unsigned long len) {
   long flash_size = scriba_get_flash_size();
   FILE *fp;
 
-  resolve_range(addr, &len, flash_size);
+  if (resolve_range(addr, &len, flash_size) < 0) {
+    fprintf(stderr,
+            "Read range 0x%08lX+0x%08lX is outside the chip (%ld bytes).\n",
+            addr, len, flash_size);
+    return -1;
+  }
 
   unsigned char *buf = (unsigned char *)malloc(len);
   if (!buf) {
@@ -108,19 +135,43 @@ int op_write(const char *filepath, unsigned long addr, unsigned long len,
   long flash_size = scriba_get_flash_size();
   FILE *fp;
   long long wlen;
+  int len_default = (len == 0);
 
-  resolve_range(addr, &len, flash_size);
-
-  unsigned char *buf = (unsigned char *)malloc(len);
-  if (!buf) {
-    fprintf(stderr, "Malloc failed for program buffer: len=%ld.\n", len);
+  if (resolve_range(addr, &len, flash_size) < 0) {
+    fprintf(stderr,
+            "Write range 0x%08lX+0x%08lX is outside the chip (%ld bytes).\n",
+            addr, len, flash_size);
     return -1;
   }
 
   fp = fopen(filepath, "rb");
   if (!fp) {
     fprintf(stderr, "Couldn't open file %s for reading.\n", filepath);
-    free(buf);
+    return -1;
+  }
+
+  long long fsize = file_size(fp);
+  if (fsize < 0) {
+    fprintf(stderr, "Couldn't determine the size of %s.\n", filepath);
+    fclose(fp);
+    return -1;
+  }
+  if (fsize == 0) {
+    fprintf(stderr, "File %s is empty.\n", filepath);
+    fclose(fp);
+    return -1;
+  }
+  if (len_default && (unsigned long long)fsize > (unsigned long long)len) {
+    fprintf(stderr, "File size %lld exceeds chip capacity %ld.\n", fsize,
+            flash_size);
+    fclose(fp);
+    return -1;
+  }
+
+  unsigned char *buf = (unsigned char *)malloc(len);
+  if (!buf) {
+    fprintf(stderr, "Malloc failed for program buffer: len=%ld.\n", len);
+    fclose(fp);
     return -1;
   }
   wlen = fread(buf, 1, len, fp);
@@ -130,16 +181,16 @@ int op_write(const char *filepath, unsigned long addr, unsigned long len,
     free(buf);
     return -1;
   }
-  if (len == (unsigned long)flash_size)
-    len = wlen;
-  if (len > (unsigned long)flash_size) {
-    fprintf(stderr, "File size %lu exceeds chip capacity %ld.\n", len,
-            flash_size);
-    fclose(fp);
+  fclose(fp);
+
+  /* Program only the bytes actually read, never the uninitialized remainder. */
+  if ((unsigned long)wlen < len)
+    len = (unsigned long)wlen;
+  if (len == 0) {
+    fprintf(stderr, "File %s is empty.\n", filepath);
     free(buf);
     return -1;
   }
-  fclose(fp);
 
   printf("Write addr = 0x%08lX, len = 0x%08lX\n", addr, len);
 
@@ -171,6 +222,7 @@ int op_write_macro(const char *filepath, unsigned long addr,
   unsigned int bsize = scriba_get_block_size();
   FILE *fp;
   long long wlen;
+  int len_default = (len == 0);
 
   fp = fopen(filepath, "rb");
   if (!fp) {
@@ -178,18 +230,34 @@ int op_write_macro(const char *filepath, unsigned long addr,
     return -1;
   }
 
-  if (!addr && !len) {
-    if (fseek(fp, 0, SEEK_END) == 0) {
-      long long file_size = ftell(fp);
-      rewind(fp);
-      if (file_size > flash_size) {
-        fprintf(stderr, "File size %lld exceeds chip capacity %ld.\n",
-                file_size, flash_size);
-        fclose(fp);
-        return -1;
-      }
-    }
-    len = flash_size;
+  long long fsize = file_size(fp);
+  if (fsize < 0) {
+    fprintf(stderr, "Couldn't determine the size of %s.\n", filepath);
+    fclose(fp);
+    return -1;
+  }
+  if (fsize == 0) {
+    fprintf(stderr, "File %s is empty.\n", filepath);
+    fclose(fp);
+    return -1;
+  }
+
+  if (!addr && !len)
+    printf("Set full erase chip!\n");
+
+  if (resolve_range(addr, &len, flash_size) < 0) {
+    fprintf(stderr,
+            "Write range 0x%08lX+0x%08lX is outside the chip (%ld bytes).\n",
+            addr, len, flash_size);
+    fclose(fp);
+    return -1;
+  }
+
+  if (len_default && (unsigned long long)fsize > (unsigned long long)len) {
+    fprintf(stderr, "File size %lld exceeds chip capacity %ld.\n", fsize,
+            flash_size);
+    fclose(fp);
+    return -1;
   }
 
   if (validate_block_alignment(len, bsize) < 0) {
@@ -210,18 +278,9 @@ int op_write_macro(const char *filepath, unsigned long addr,
     free(buf);
     return -1;
   }
-  if (len > (unsigned long)flash_size) {
-    fprintf(stderr, "File size %lu exceeds chip capacity %ld.\n", len,
-            flash_size);
-    fclose(fp);
-    free(buf);
-    return -1;
-  }
   fclose(fp);
 
   printf("WRITE (Erase + Write + Verify):\n");
-  if (len == (unsigned long)flash_size)
-    printf("Set full erase chip!\n");
 
   printf("Step 1/3 - ERASE:\n");
   printf("Erase addr = 0x%08lX, len = 0x%08lX\n", addr, len);
@@ -233,8 +292,8 @@ int op_write_macro(const char *filepath, unsigned long addr,
   printf("Erase Status: OK\n");
 
   /* Erase the whole requested range, then write only what the file holds. */
-  if (len == (unsigned long)flash_size)
-    len = wlen;
+  if ((unsigned long)wlen < len)
+    len = (unsigned long)wlen;
 
   printf("Step 2/3 - WRITE:\n");
   printf("Write addr = 0x%08lX, len = 0x%08lX\n", addr, len);
@@ -283,11 +342,14 @@ int op_read_macro(const char *filepath, unsigned long addr, unsigned long len) {
   long flash_size = scriba_get_flash_size();
   FILE *fp;
 
-  if (addr && !len)
-    len = flash_size - addr;
-  else if (!addr && !len) {
-    len = flash_size;
+  if (!addr && !len)
     printf("Set full chip check!\n");
+
+  if (resolve_range(addr, &len, flash_size) < 0) {
+    fprintf(stderr,
+            "Read range 0x%08lX+0x%08lX is outside the chip (%ld bytes).\n",
+            addr, len, flash_size);
+    return -1;
   }
 
   unsigned char *buf1 = (unsigned char *)malloc(len);

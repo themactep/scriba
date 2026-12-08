@@ -484,6 +484,11 @@ async function initModule() {
 
     try {
         Module = await createScribaModule({
+            /* Version the module URLs so a new release never reuses a cached
+             * scriba.js/scriba.wasm (they keep stable names across builds). */
+            locateFile: function(path) {
+                return path + '?v=' + __SCRIBA_VERSION__;
+            },
             printErr: function(text) {
                 if (typeof text === 'string') {
                     if (text.indexOf('[ERASE-DBG]') !== -1) log(text, 'warn');

@@ -6,6 +6,28 @@ All notable changes to Scriba are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
+### Added
+
+- Host regression tests run by `make test-mock` under ASan/UBSan, with no
+  hardware: `tests/mock_ch347.c` drives the real `ch347_spi.c` against a
+  USB-packet-level CH347 and SPI flash, and `tests/mock_webusb_ch341a.c` runs
+  the real `webusb.c` and `ch341a_spi.c` against a C libusb stub with WebUSB's
+  semantics and an emulated CH341A. They cover CS framing, RDID/read data,
+  write-only framing, CS release, and packet ordering.
+- CI: `.github/workflows/test.yml` builds the CLI and runs `test.sh` and
+  `make test-mock` on every pull request and push to `master`.
+
+### Fixed
+
+- Web version (WebUSB): a CH341A detected no flash and read every chip ID as
+  `ffffffff`. The transport dropped the per-command chip-select packet, so CS
+  stayed deasserted, and posted a read after write-only UIO commands the
+  CH341A never answers; WebUSB cannot cancel it, so the stale read consumed
+  the next command's reply. The CS packet is now sent with the SPI stream and
+  write-only commands no longer post a read, matching the native path.
+
 ## [1.1.0] - 2026-12-04
 
 ### Added

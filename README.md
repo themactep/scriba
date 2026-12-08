@@ -4,7 +4,7 @@ A command-line flash programming tool for IP camera chips. Scriba reads, writes,
 erases, and verifies SPI NOR, SPI NAND, and EEPROM memory using inexpensive USB
 programmers. Built for the [Thingino](https://github.com/themactep/thingino-firmware) firmware project.
 
-**Current version: 1.1.0** — see [CHANGELOG.md](CHANGELOG.md).
+**Current version: 1.2.0** — see [CHANGELOG.md](CHANGELOG.md).
 
 ## Quick Start
 
@@ -37,6 +37,9 @@ Scriba auto-detects the connected programmer — no configuration needed.
 | **EZP2023** | `1fc8:310d` | |
 | **CH347T** / **CH347F** | `1a86:55db` / `55de` | Put a CH347T board in mode 1 (UART + SPI + I2C). SPI flash and SPI EEPROM only, no I2C or Microwire EEPROM yet. Hardware SPI clock, 15 MHz by default |
 | **serprog over TCP** | network | A [thingino backpack](https://github.com/thingino/thingino-backpack), or any serprog programmer reachable over TCP: `--host`. SPI NOR flash and SPI EEPROM |
+
+CH347T support (driver, CLI, and web) was contributed by
+[Andy Lee](https://github.com/andylee77).
 
 Force a specific programmer with `-P`:
 
@@ -112,7 +115,9 @@ programmer was already plugged in, unplug and replug it after installation.
 ## Web Version (WebUSB / WASM)
 
 Scriba also runs in the browser via WebAssembly and WebUSB — no driver
-installation needed. Requires a Chromium-based browser (Chrome, Edge, Opera).
+installation needed. The hosted web flasher is at
+<https://scriba.thingino.com/>; it needs a Chromium-based browser (Chrome,
+Edge, Opera).
 
 **Read twice** reads the chip a second time and saves the dump only if both
 reads match, as `-R` does on the command line. **Trim 0xFF tail** saves a
@@ -325,4 +330,6 @@ Release history is in [CHANGELOG.md](CHANGELOG.md); releases are tagged
 Scriba began as a streamlined fork of [SNANDer](https://github.com/McMCCRU/SNANDer)
 by McMCC, later modified by Droid-MAX, and has since been heavily reworked by
 [Paul Philippov](https://github.com/themactep) with EZP2019 support, code
-optimizations, and structural improvements.
+optimizations, and structural improvements. Heartfelt thanks to every
+contributor — for the code, the hardware testing, the bug reports, and the
+documentation — whose work makes Scriba better for everyone who relies on it.

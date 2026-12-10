@@ -33,3 +33,50 @@ jobs:
 
       - name: Programmer host tests (ASan/UBSan)
         run: make test-mock
+
+  web:
+    name: Web UI loads (headless Chrome)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      EMSDK_VERSION: '6.0.6'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Build as deploy-web.yml does, with the same pinned Emscripten.
+      - name: Cache Emscripten
+        id: emsdk-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Emscripten
+        if: steps.emsdk-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git web/emsdk
+          cd web/emsdk
+          ./emsdk install "$EMSDK_VERSION"
+          ./emsdk activate "$EMSDK_VERSION"
+
+      - name: Build WASM + frontend
+        run: |
+          source web/emsdk/emsdk_env.sh
+          make web-dist
+
+      # Headless with the runner's Google Chrome. app.js logs the ready line
+      # only once the WASM module has loaded.
+      - name: Load the page
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory web/dist &
+          for _ in $(seq 50); do
+            curl -sf -o /dev/null http://127.0.0.1:8080/ && break
+            sleep 0.2
+          done
+          node tests/web_load.mjs http://127.0.0.1:8080/

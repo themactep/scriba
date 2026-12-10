@@ -4,15 +4,15 @@
  * Copyright (C) 2026 andylee77 <andylee77@users.noreply.github.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Needs Node 22+ (built-in WebSocket) and Chrome or Chromium; no packages.
- * Serve web/dist (make web-serve, or python3 -m http.server), then:
+ * Needs Node and Chrome or Chromium; no packages. Serve web/dist
+ * (make web-serve, or python3 -m http.server), then:
  *   node tests/web_load.mjs [URL]        (default http://127.0.0.1:8080/)
  * CHROME names the browser binary (default google-chrome). Host names other
  * than the page's do not resolve, so the web fonts cannot affect the result.
  */
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -24,48 +24,65 @@ const FAILED = 'Failed to initialize'
 const MODULE_FILES = ['wasm/scriba.js', 'wasm/scriba.wasm']
 const TIMEOUT_MS = 30000
 
+/* DevTools protocol over --remote-debugging-pipe: fd 3 in, fd 4 out. */
 const profile = mkdtempSync(join(tmpdir(), 'scriba-web-load-'))
 const browser = spawn(chrome, [
   '--headless=new', '--no-sandbox', '--no-first-run', '--no-default-browser-check',
-  `--user-data-dir=${profile}`, '--remote-debugging-port=0',
+  `--user-data-dir=${profile}`, '--remote-debugging-pipe',
   `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${url.hostname}`, 'about:blank',
-], { stdio: 'ignore' })
-const exited = new Promise((resolve) => browser.on('exit', resolve))
-browser.on('error', (err) => {
-  console.log(`cannot start ${chrome}: ${err.message}`)
-  rmSync(profile, { recursive: true, force: true })
-  process.exit(1)
+], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
+
+let stderr = ''
+browser.stderr.setEncoding('utf8')
+browser.stderr.on('data', (s) => { stderr = (stderr + s).slice(-8192) })
+
+let exitInfo = null
+const pending = new Map()
+const exited = new Promise((resolve) => {
+  const gone = (info) => {
+    if (exitInfo) return
+    exitInfo = info
+    for (const { reject, timer } of pending.values()) {
+      clearTimeout(timer)
+      reject(new Error(`Chrome exited (${info})`))
+    }
+    pending.clear()
+    resolve()
+  }
+  browser.on('exit', (code, signal) => gone(signal || `exit code ${code}`))
+  browser.on('error', (err) => gone(`cannot start ${chrome}: ${err.message}`))
 })
 
-async function devtoolsUrl() {
-  for (let t = 0; t < 100; t++) {
-    try {
-      const [port, path] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')
-      if (path) return `ws://127.0.0.1:${port}${path}`
-    } catch { /* not written yet */ }
-    await sleep(100)
+const listeners = {}
+let inbuf = ''
+browser.stdio[4].setEncoding('utf8')
+browser.stdio[4].on('data', (s) => {
+  inbuf += s
+  for (let end; (end = inbuf.indexOf('\0')) >= 0; inbuf = inbuf.slice(end + 1)) {
+    const msg = JSON.parse(inbuf.slice(0, end))
+    if (msg.id === undefined) { listeners[msg.method]?.(msg.params); continue }
+    const call = pending.get(msg.id)
+    if (!call) continue
+    pending.delete(msg.id)
+    clearTimeout(call.timer)
+    if (msg.error) call.reject(new Error(`${call.method}: ${msg.error.message}`))
+    else call.resolve(msg.result)
   }
-  throw new Error('Chrome did not open its DevTools port')
-}
-
-const ws = new WebSocket(await devtoolsUrl())
-await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject })
+})
+browser.stdio[3].on('error', () => {})
 
 let nextId = 0
-const pending = new Map()
-const listeners = {}
-ws.onmessage = ({ data }) => {
-  const msg = JSON.parse(data)
-  if (msg.id === undefined) return listeners[msg.method]?.(msg.params)
-  const { resolve, reject } = pending.get(msg.id)
-  pending.delete(msg.id)
-  if (msg.error) reject(new Error(msg.error.message))
-  else resolve(msg.result)
-}
 function send(method, params = {}, sessionId) {
+  if (exitInfo) return Promise.reject(new Error(`Chrome is not running (${exitInfo})`))
   const id = ++nextId
-  ws.send(JSON.stringify({ id, method, params, sessionId }))
-  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }))
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id)
+      reject(new Error(`${method}: no answer from Chrome within ${TIMEOUT_MS} ms`))
+    }, TIMEOUT_MS)
+    pending.set(id, { method, resolve, reject, timer })
+    browser.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0')
+  })
 }
 
 const status = new Map()
@@ -86,6 +103,8 @@ listeners['Runtime.exceptionThrown'] = ({ exceptionDetails: e }) =>
 
 let ok = false
 try {
+  const { product } = await send('Browser.getVersion')
+  console.log(`browser: ${product}`)
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
   await send('Network.enable', {}, sessionId)
@@ -109,15 +128,17 @@ try {
     console.log(`${path}: ${code === undefined ? 'not requested' : `HTTP ${code}`}`)
     if (code !== 200) ok = false
   }
+} catch (err) {
+  console.log(`error: ${err.message}`)
 } finally {
   send('Browser.close').catch(() => {})
   const kill = setTimeout(() => browser.kill(), 5000)
   await exited
   clearTimeout(kill)
-  ws.close()
   rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
 }
 
+if (!ok && stderr.trim()) console.log(`--- ${chrome} stderr ---\n${stderr.trimEnd()}`)
 console.log(ok ? 'PASS: the WASM module loaded and the page is ready'
   : 'FAIL: the web UI did not load its WASM module')
 process.exit(ok ? 0 : 1)
